@@ -22,6 +22,7 @@ on:
           - inventory
           - payment
           - fulfillment
+          - ordering
 
 permissions:
   contents: read
@@ -42,7 +43,7 @@ jobs:
 
           test -f Dockerfile
 
-          for service in catalog notification reporting equipment inventory payment fulfillment; do
+           for service in catalog notification reporting equipment inventory payment fulfillment ordering; do
             test -f "fuelbridge-${service}-service/Dockerfile"
           done
 
@@ -76,7 +77,7 @@ jobs:
             platform)
               FILE="Dockerfile"
               ;;
-            catalog|notification|reporting|equipment|inventory|payment|fulfillment)
+             catalog|notification|reporting|equipment|inventory|payment|fulfillment|ordering)
               FILE="fuelbridge-${SERVICE}-service/Dockerfile"
               ;;
             *)
