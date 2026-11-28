@@ -51,6 +51,9 @@ jobs:
 
           - service: fulfillment
             dockerfile: ./fuelbridge-fulfillment-service/Dockerfile
+            
+          - service: ordering
+            dockerfile: ./fuelbridge-ordering-service/Dockerfile
 
     steps:
       - name: Checkout repository
