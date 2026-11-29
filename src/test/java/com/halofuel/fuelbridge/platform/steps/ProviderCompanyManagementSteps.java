@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -68,6 +69,7 @@ public class ProviderCompanyManagementSteps {
 
     private Map<String, String> submitted;
     private ProviderCompany stored;
+    private ProviderCompany other;
     private User operator;
     private MvcResult response;
 
@@ -77,6 +79,12 @@ public class ProviderCompanyManagementSteps {
                 name, ruc, 4.5, "Av. Nestor Gambetta 5800, Callao", "+51976543210",
                 List.of("DIESEL", "GASOLINE_95"), "Suministro de combustibles para obras y flotas.")));
         assertNotNull(stored.getId());
+    }
+
+    @Given("another stored provider company named {string} with ruc {string}")
+    public void anotherStoredProviderCompany(String name, String ruc) {
+        other = providerCompanyRepository.save(new ProviderCompany(new CreateProviderCompanyCommand(name, ruc, 4.5, "Av. Nestor Gambetta 5800, Callao", "+51976543210", List.of("DIESEL", "GASOLINE_95"), "Suministro de combustibles para obras y flotas.")));
+        assertNotNull(other.getId());
     }
 
     @When("a client registers a provider company with:")
@@ -181,6 +189,33 @@ public class ProviderCompanyManagementSteps {
     public void theProviderShouldOfferNoFuelTypes() throws Exception {
         assertTrue(fuelTypesOf(responseJson()).isEmpty());
         assertTrue(providerCompanyRepository.findById(stored.getId()).orElseThrow().getFuelTypesOffered().isEmpty());
+    }
+
+    @Then("the provider company CRUD error should be a conflict mentioning ruc {string}")
+    public void theErrorShouldBeAConflictMentioningRuc(String ruc) throws Exception {
+        var json = responseJson();
+        assertEquals("PROVIDERCOMPANY_CONFLICT", json.get("code").asText(), json.toString());
+        assertTrue(json.get("details").asText().contains(ruc), json.toString());
+    }
+
+    @Then("the provider company CRUD error should not expose database details")
+    public void theErrorShouldNotExposeDatabaseDetails() throws Exception {
+        var body = response.getResponse().getContentAsString().toLowerCase();
+        for (var leak : List.of("sql", "constraint", "insert into", "index", "provider_companies", "jdbc", "hibernate")) {
+            assertFalse(body.contains(leak), "the error body leaks \"" + leak + "\": " + body);
+        }
+    }
+
+    @Then("only one provider company should be stored with ruc {string}")
+    public void onlyOneCompanyShouldBeStoredWithRuc(String ruc) {
+        assertEquals(1, providerCompanyRepository.findAll().stream().filter(company -> ruc.equals(company.getRuc())).count());
+    }
+
+    @Then("the stored provider company should keep its name {string} and ruc {string}")
+    public void theStoredCompanyShouldKeepItsData(String name, String ruc) {
+        var persisted = providerCompanyRepository.findById(stored.getId()).orElseThrow();
+        assertEquals(name, persisted.getName());
+        assertEquals(ruc, persisted.getRuc());
     }
 
     private void assertSubmittedFieldsEqual(JsonNode json) {

@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -75,6 +76,7 @@ public class BuyerCompanyManagementSteps {
 
     private Map<String, String> submitted;
     private BuyerCompany stored;
+    private BuyerCompany other;
     private User operator;
     private MvcResult response;
 
@@ -83,6 +85,12 @@ public class BuyerCompanyManagementSteps {
         stored = buyerCompanyRepository.save(new BuyerCompany(new CreateBuyerCompanyCommand(
                 name, ruc, "LOGISTICS", "Av. Argentina 2100, Lima", "compras@empresa.example", "+51912345678")));
         assertNotNull(stored.getId());
+    }
+
+    @Given("another stored buyer company named {string} with ruc {string}")
+    public void anotherStoredBuyerCompany(String name, String ruc) {
+        other = buyerCompanyRepository.save(new BuyerCompany(new CreateBuyerCompanyCommand(name, ruc, "LOGISTICS", "Av. Argentina 2100, Lima", "compras@empresa.example", "+51912345678")));
+        assertNotNull(other.getId());
     }
 
     @When("a client registers a buyer company with:")
@@ -156,6 +164,33 @@ public class BuyerCompanyManagementSteps {
             assertTrue(json.get(name).isNull(), name + " should be null in the response: " + json);
             assertNull(FIELDS.get(name).apply(persisted), name + " should be null in storage");
         }
+    }
+
+    @Then("the buyer company CRUD error should be a conflict mentioning ruc {string}")
+    public void theErrorShouldBeAConflictMentioningRuc(String ruc) throws Exception {
+        var json = responseJson();
+        assertEquals("BUYERCOMPANY_CONFLICT", json.get("code").asText(), json.toString());
+        assertTrue(json.get("details").asText().contains(ruc), json.toString());
+    }
+
+    @Then("the buyer company CRUD error should not expose database details")
+    public void theErrorShouldNotExposeDatabaseDetails() throws Exception {
+        var body = response.getResponse().getContentAsString().toLowerCase();
+        for (var leak : List.of("sql", "constraint", "insert into", "index", "buyer_companies", "jdbc", "hibernate")) {
+            assertFalse(body.contains(leak), "the error body leaks \"" + leak + "\": " + body);
+        }
+    }
+
+    @Then("only one buyer company should be stored with ruc {string}")
+    public void onlyOneCompanyShouldBeStoredWithRuc(String ruc) {
+        assertEquals(1, buyerCompanyRepository.findAll().stream().filter(company -> ruc.equals(company.getRuc())).count());
+    }
+
+    @Then("the stored buyer company should keep its name {string} and ruc {string}")
+    public void theStoredCompanyShouldKeepItsData(String name, String ruc) {
+        var persisted = buyerCompanyRepository.findById(stored.getId()).orElseThrow();
+        assertEquals(name, persisted.getName());
+        assertEquals(ruc, persisted.getRuc());
     }
 
     private void assertSubmittedFieldsEqual(JsonNode json) {

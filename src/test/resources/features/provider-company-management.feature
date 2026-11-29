@@ -9,7 +9,7 @@ Feature: Provider Company Management
   #   Scenario 2 (listado)              -> this file
   #   Scenario 3 (consulta por ID)      -> this file
   #   Scenario 4 (actualización)        -> this file
-  #   Scenario 5 (RUC duplicado, 409)   -> pending
+  #   Scenario 5 (RUC duplicado, 409)   -> this file (registering and updating)
   # provider-company-detail.feature covers the order-history detail (/details), not these scenarios.
   # Company ids are never assumed: they come from the response or from the repository.
 
@@ -58,3 +58,37 @@ Feature: Provider Company Management
     And the provider company CRUD response should show the submitted data with the stored id
     And the provider company fields "rating, address, phone, description" should be empty in the response and in storage
     And the provider company should offer no fuel types in the response and in storage
+
+  # TS-09 · Scenario 5: RUC duplicado al registrar
+  Scenario: Registering a provider company with an already registered RUC returns 409
+    Given a stored provider company named "Petrosur Moquegua SAC" with ruc "20880200008"
+    When a client registers a provider company with:
+      | name                     | ruc         | fuelTypesOffered |
+      | Petrosur Moquegua Norte  | 20880200008 | DIESEL           |
+    Then the provider company CRUD response status code should be 409
+    And the provider company CRUD error should be a conflict mentioning ruc "20880200008"
+    And the provider company CRUD error should not expose database details
+    And only one provider company should be stored with ruc "20880200008"
+
+  # TS-09 · Scenario 5 (actualización): the RUC of another company cannot be taken
+  Scenario: Updating a provider company with the RUC of another company returns 409 and changes nothing
+    Given a stored provider company named "Combustibles Cajamarca SAC" with ruc "20880200009"
+    And another stored provider company named "Combustibles Ancash SAC" with ruc "20880200010"
+    When the operator updates the stored provider company with:
+      | name                            | ruc         |
+      | Combustibles Cajamarca Renombra | 20880200010 |
+    Then the provider company CRUD response status code should be 409
+    And the provider company CRUD error should be a conflict mentioning ruc "20880200010"
+    And the provider company CRUD error should not expose database details
+    And the stored provider company should keep its name "Combustibles Cajamarca SAC" and ruc "20880200009"
+
+  # TS-09 · Scenario 4: keeping its own RUC while updating is not a conflict
+  Scenario: Updating a provider company while keeping its own RUC succeeds
+    Given a stored provider company named "Energía Ayacucho SAC" with ruc "20880200011"
+    And another stored provider company named "Energía Pasco SAC" with ruc "20880200012"
+    When the operator updates the stored provider company with:
+      | name                    | ruc         | rating | address              | phone        | fuelTypesOffered | description         |
+      | Energía Ayacucho Sierra | 20880200011 | 4.2    | Av. Mariscal 15      | +51966333444 | DIESEL,GLP       | Cobertura sierra    |
+    Then the provider company CRUD response status code should be 200
+    And the provider company CRUD response should show the submitted data with the stored id
+    And the stored provider company should hold the submitted data

@@ -9,4 +9,7 @@ public interface BuyerCompanyRepository {
     Optional<BuyerCompany> findById(Long id);
     List<BuyerCompany> findAll();
     BuyerCompany save(BuyerCompany buyerCompany);
+    boolean existsByRuc(String ruc);
+    /** True when a company other than the given one already holds the RUC, so keeping its own RUC is no conflict. */
+    boolean existsByRucAndIdNot(String ruc, Long id);
 }

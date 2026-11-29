@@ -9,7 +9,7 @@ Feature: Buyer Company Management
   #   Scenario 2 (listado)              -> buyer-company-list.feature, "Listing buyer companies when companies are registered returns them"
   #   Scenario 3 (consulta por ID)      -> this file
   #   Scenario 4 (actualización)        -> this file
-  #   Scenario 5 (RUC duplicado, 409)   -> pending
+  #   Scenario 5 (RUC duplicado, 409)   -> this file (registering and updating)
   # Company ids are never assumed: they come from the response or from the repository.
 
   # TS-08 · Scenario 1: Registro exitoso de empresa compradora
@@ -47,3 +47,37 @@ Feature: Buyer Company Management
     Then the buyer company CRUD response status code should be 200
     And the buyer company CRUD response should show the submitted data with the stored id
     And the buyer company fields "sector, address, contactEmail, phone" should be empty in the response and in storage
+
+  # TS-08 · Scenario 5: RUC duplicado al registrar
+  Scenario: Registering a buyer company with an already registered RUC returns 409
+    Given a stored buyer company named "Logística Tacna SAC" with ruc "20880100006"
+    When a client registers a buyer company with:
+      | name                    | ruc         | sector    |
+      | Logística Tacna Norte   | 20880100006 | LOGISTICS |
+    Then the buyer company CRUD response status code should be 409
+    And the buyer company CRUD error should be a conflict mentioning ruc "20880100006"
+    And the buyer company CRUD error should not expose database details
+    And only one buyer company should be stored with ruc "20880100006"
+
+  # TS-08 · Scenario 5 (actualización): the RUC of another company cannot be taken
+  Scenario: Updating a buyer company with the RUC of another company returns 409 and changes nothing
+    Given a stored buyer company named "Transportes Ica SAC" with ruc "20880100007"
+    And another stored buyer company named "Transportes Piura SAC" with ruc "20880100008"
+    When the operator updates the stored buyer company with:
+      | name                       | ruc         |
+      | Transportes Ica Renombrada | 20880100008 |
+    Then the buyer company CRUD response status code should be 409
+    And the buyer company CRUD error should be a conflict mentioning ruc "20880100008"
+    And the buyer company CRUD error should not expose database details
+    And the stored buyer company should keep its name "Transportes Ica SAC" and ruc "20880100007"
+
+  # TS-08 · Scenario 4: keeping its own RUC while updating is not a conflict
+  Scenario: Updating a buyer company while keeping its own RUC succeeds
+    Given a stored buyer company named "Servicios Tarapoto SAC" with ruc "20880100009"
+    And another stored buyer company named "Servicios Iquitos SAC" with ruc "20880100010"
+    When the operator updates the stored buyer company with:
+      | name                      | ruc         | sector      | address            | contactEmail            | phone        |
+      | Servicios Tarapoto Selva  | 20880100009 | AGRICULTURE | Jr. Ayacucho 33    | gerencia@tarapoto.example | +51942888999 |
+    Then the buyer company CRUD response status code should be 200
+    And the buyer company CRUD response should show the submitted data with the stored id
+    And the stored buyer company should hold the submitted data

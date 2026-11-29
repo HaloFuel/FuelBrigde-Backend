@@ -36,4 +36,14 @@ public class ProviderCompanyRepositoryImpl implements ProviderCompanyRepository 
         var entity = ProviderCompanyPersistenceAssembler.toPersistenceFromDomain(providerCompany);
         return ProviderCompanyPersistenceAssembler.toDomainFromPersistence(providerCompanyRepository.save(entity));
     }
+
+    @Override
+    public boolean existsByRuc(String ruc) {
+        return providerCompanyRepository.existsByRuc(ruc);
+    }
+
+    @Override
+    public boolean existsByRucAndIdNot(String ruc, Long id) {
+        return providerCompanyRepository.existsByRucAndIdNot(ruc, id);
+    }
 }
