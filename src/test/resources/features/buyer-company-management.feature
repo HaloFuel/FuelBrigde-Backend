@@ -81,3 +81,38 @@ Feature: Buyer Company Management
     Then the buyer company CRUD response status code should be 200
     And the buyer company CRUD response should show the submitted data with the stored id
     And the stored buyer company should hold the submitted data
+
+  # RUC normalization: surrounding spaces are not part of the RUC (TS-08 · Scenario 5 and Scenario 4)
+  Scenario: Registering a buyer company whose RUC only differs by surrounding spaces returns 409
+    When a client registers a buyer company named "Agro Huaraz SAC" with ruc "20880000001"
+    Then the buyer company CRUD response status code should be 201
+    When a client registers a buyer company named "Agro Huaraz Duplicada SAC" with ruc " 20880000001 "
+    Then the buyer company CRUD response status code should be 409
+    And the buyer company CRUD error should be a conflict mentioning ruc "20880000001"
+    And the buyer company CRUD error should not expose database details
+    And only one buyer company should be stored with ruc "20880000001"
+    And no buyer company should be stored with a ruc containing surrounding spaces
+
+  Scenario: Updating a buyer company with the space-padded RUC of another company returns 409 and changes nothing
+    Given a stored buyer company named "Transportes Tarma SAC" with ruc "20880000002"
+    And another stored buyer company named "Transportes Jauja SAC" with ruc "20880000003"
+    When the operator updates the stored buyer company changing its ruc to " 20880000003 "
+    Then the buyer company CRUD response status code should be 409
+    And the buyer company CRUD error should be a conflict mentioning ruc "20880000003"
+    And the buyer company CRUD error should not expose database details
+    And the stored buyer company should keep all its original data
+    And no buyer company should be stored with a ruc containing surrounding spaces
+
+  Scenario: Registering a buyer company with a space-padded RUC stores it without the spaces
+    When a client registers a buyer company named "Minera Tarma SAC" with ruc "  20880000004  "
+    Then the buyer company CRUD response status code should be 201
+    And the buyer company CRUD response should show ruc "20880000004"
+    And the registered buyer company should be stored with ruc "20880000004"
+
+  Scenario: Updating a buyer company with its own space-padded RUC is not a conflict
+    Given a stored buyer company named "Servicios Satipo SAC" with ruc "20880000005"
+    And another stored buyer company named "Servicios Chanchamayo SAC" with ruc "20880000006"
+    When the operator updates the stored buyer company changing its ruc to " 20880000005 "
+    Then the buyer company CRUD response status code should be 200
+    And the buyer company CRUD response should show ruc "20880000005"
+    And the stored buyer company should keep its name "Servicios Satipo SAC" and ruc "20880000005"

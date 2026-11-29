@@ -20,12 +20,13 @@ public class ProviderCompanyCommandServiceImpl implements ProviderCompanyCommand
 
     @Override
     public Result<ProviderCompany, ApplicationError> handle(CreateProviderCompanyCommand command) {
-        // RUC is unique: answer the conflict here instead of letting the database constraint surface as a 500.
-        if (providerCompanyRepository.existsByRuc(command.ruc())) {
-            return Result.failure(rucConflict(command.ruc()));
-        }
         try {
+            // The aggregate normalises the RUC; every check below uses its value, never the raw input.
             var providerCompany = new ProviderCompany(command);
+            // RUC is unique: answer the conflict here instead of letting the database constraint surface as a 500.
+            if (providerCompanyRepository.existsByRuc(providerCompany.getRuc())) {
+                return Result.failure(rucConflict(providerCompany.getRuc()));
+            }
             var saved = providerCompanyRepository.save(providerCompany);
             return Result.success(saved);
         } catch (Exception e) {
@@ -39,18 +40,13 @@ public class ProviderCompanyCommandServiceImpl implements ProviderCompanyCommand
         if (existing.isEmpty()) {
             return Result.failure(ApplicationError.notFound("ProviderCompany", String.valueOf(command.providerId())));
         }
-        // Another company holding the RUC is a conflict; the company's own RUC is not.
-        if (providerCompanyRepository.existsByRucAndIdNot(command.ruc(), command.providerId())) {
-            return Result.failure(rucConflict(command.ruc()));
-        }
         var company = existing.get();
-        company.setName(command.name());
-        company.setRuc(command.ruc());
-        company.setRating(command.rating());
-        company.setAddress(command.address());
-        company.setPhone(command.phone());
-        company.setFuelTypesOffered(command.fuelTypesOffered());
-        company.setDescription(command.description());
+        // In memory only: nothing is persisted unless the checks below pass. The aggregate normalises the RUC.
+        company.replaceWith(command);
+        // Another company holding the RUC is a conflict; the company's own RUC is not.
+        if (providerCompanyRepository.existsByRucAndIdNot(company.getRuc(), company.getId())) {
+            return Result.failure(rucConflict(company.getRuc()));
+        }
         return Result.success(providerCompanyRepository.save(company));
     }
 

@@ -92,3 +92,38 @@ Feature: Provider Company Management
     Then the provider company CRUD response status code should be 200
     And the provider company CRUD response should show the submitted data with the stored id
     And the stored provider company should hold the submitted data
+
+  # RUC normalization: surrounding spaces are not part of the RUC (TS-09 · Scenario 5 and Scenario 4)
+  Scenario: Registering a provider company whose RUC only differs by surrounding spaces returns 409
+    When a client registers a provider company named "Petrolera Huaraz SAC" with ruc "20880000101"
+    Then the provider company CRUD response status code should be 201
+    When a client registers a provider company named "Petrolera Huaraz Duplicada SAC" with ruc " 20880000101 "
+    Then the provider company CRUD response status code should be 409
+    And the provider company CRUD error should be a conflict mentioning ruc "20880000101"
+    And the provider company CRUD error should not expose database details
+    And only one provider company should be stored with ruc "20880000101"
+    And no provider company should be stored with a ruc containing surrounding spaces
+
+  Scenario: Updating a provider company with the space-padded RUC of another company returns 409 and changes nothing
+    Given a stored provider company named "Combustibles Tarma SAC" with ruc "20880000102"
+    And another stored provider company named "Combustibles Jauja SAC" with ruc "20880000103"
+    When the operator updates the stored provider company changing its ruc to " 20880000103 "
+    Then the provider company CRUD response status code should be 409
+    And the provider company CRUD error should be a conflict mentioning ruc "20880000103"
+    And the provider company CRUD error should not expose database details
+    And the stored provider company should keep all its original data
+    And no provider company should be stored with a ruc containing surrounding spaces
+
+  Scenario: Registering a provider company with a space-padded RUC stores it without the spaces
+    When a client registers a provider company named "Distribuidora Tarma SAC" with ruc "  20880000104  "
+    Then the provider company CRUD response status code should be 201
+    And the provider company CRUD response should show ruc "20880000104"
+    And the registered provider company should be stored with ruc "20880000104"
+
+  Scenario: Updating a provider company with its own space-padded RUC is not a conflict
+    Given a stored provider company named "Energía Satipo SAC" with ruc "20880000105"
+    And another stored provider company named "Energía Chanchamayo SAC" with ruc "20880000106"
+    When the operator updates the stored provider company changing its ruc to " 20880000105 "
+    Then the provider company CRUD response status code should be 200
+    And the provider company CRUD response should show ruc "20880000105"
+    And the stored provider company should keep its name "Energía Satipo SAC" and ruc "20880000105"

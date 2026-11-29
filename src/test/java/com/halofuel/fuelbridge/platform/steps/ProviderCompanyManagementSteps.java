@@ -218,6 +218,56 @@ public class ProviderCompanyManagementSteps {
         assertEquals(ruc, persisted.getRuc());
     }
 
+    // The RUC travels as a quoted step parameter because Cucumber trims the spaces of table cells.
+    @When("a client registers a provider company named {string} with ruc {string}")
+    public void aClientRegistersACompanyWithRuc(String name, String ruc) throws Exception {
+        submitted = new LinkedHashMap<>();
+        submitted.put("name", name);
+        submitted.put("ruc", ruc);
+        response = mockMvc.perform(post("/api/v1/provider-companies")
+                .contentType(APPLICATION_JSON).content(bodyOf(submitted))).andReturn();
+    }
+
+    @When("the operator updates the stored provider company changing its ruc to {string}")
+    public void theOperatorChangesTheRucOfTheStoredCompany(String ruc) throws Exception {
+        submitted = new LinkedHashMap<>();
+        submitted.put("name", stored.getName());
+        submitted.put("ruc", ruc);
+        response = mockMvc.perform(put("/api/v1/provider-companies/{id}", stored.getId())
+                .header(HttpHeaders.AUTHORIZATION, bearer())
+                .contentType(APPLICATION_JSON).content(bodyOf(submitted))).andReturn();
+    }
+
+    @Then("the provider company CRUD response should show ruc {string}")
+    public void theResponseShouldShowRuc(String ruc) throws Exception {
+        assertEquals(ruc, responseJson().get("ruc").asText());
+    }
+
+    @Then("the registered provider company should be stored with ruc {string}")
+    public void theRegisteredCompanyShouldBeStoredWithRuc(String ruc) throws Exception {
+        var persisted = providerCompanyRepository.findById(responseJson().get("id").asLong()).orElseThrow();
+        assertEquals(ruc, persisted.getRuc());
+    }
+
+    @Then("no provider company should be stored with a ruc containing surrounding spaces")
+    public void noCompanyShouldHaveASpacePaddedRuc() {
+        var padded = providerCompanyRepository.findAll().stream()
+                .map(company -> company.getRuc()).filter(ruc -> ruc != null && !ruc.equals(ruc.strip())).toList();
+        assertTrue(padded.isEmpty(), "space-padded RUCs stored: " + padded);
+    }
+
+    @Then("the stored provider company should keep all its original data")
+    public void theStoredCompanyShouldKeepAllItsOriginalData() {
+        var persisted = providerCompanyRepository.findById(stored.getId()).orElseThrow();
+        assertEquals(stored.getName(), persisted.getName());
+        assertEquals(stored.getRuc(), persisted.getRuc());
+        assertEquals(stored.getRating(), persisted.getRating());
+        assertEquals(stored.getAddress(), persisted.getAddress());
+        assertEquals(stored.getPhone(), persisted.getPhone());
+        assertEquals(stored.getFuelTypesOffered(), persisted.getFuelTypesOffered());
+        assertEquals(stored.getDescription(), persisted.getDescription());
+    }
+
     private void assertSubmittedFieldsEqual(JsonNode json) {
         submitted.forEach((field, value) -> {
             switch (field) {

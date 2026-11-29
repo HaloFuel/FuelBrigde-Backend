@@ -20,12 +20,13 @@ public class BuyerCompanyCommandServiceImpl implements BuyerCompanyCommandServic
 
     @Override
     public Result<BuyerCompany, ApplicationError> handle(CreateBuyerCompanyCommand command) {
-        // RUC is unique: answer the conflict here instead of letting the database constraint surface as a 500.
-        if (buyerCompanyRepository.existsByRuc(command.ruc())) {
-            return Result.failure(rucConflict(command.ruc()));
-        }
         try {
+            // The aggregate normalises the RUC; every check below uses its value, never the raw input.
             var buyerCompany = new BuyerCompany(command);
+            // RUC is unique: answer the conflict here instead of letting the database constraint surface as a 500.
+            if (buyerCompanyRepository.existsByRuc(buyerCompany.getRuc())) {
+                return Result.failure(rucConflict(buyerCompany.getRuc()));
+            }
             var saved = buyerCompanyRepository.save(buyerCompany);
             return Result.success(saved);
         } catch (Exception e) {
@@ -39,17 +40,13 @@ public class BuyerCompanyCommandServiceImpl implements BuyerCompanyCommandServic
         if (existing.isEmpty()) {
             return Result.failure(ApplicationError.notFound("BuyerCompany", String.valueOf(command.companyId())));
         }
-        // Another company holding the RUC is a conflict; the company's own RUC is not.
-        if (buyerCompanyRepository.existsByRucAndIdNot(command.ruc(), command.companyId())) {
-            return Result.failure(rucConflict(command.ruc()));
-        }
         var company = existing.get();
-        company.setName(command.name());
-        company.setRuc(command.ruc());
-        company.setSector(command.sector());
-        company.setAddress(command.address());
-        company.setContactEmail(command.contactEmail());
-        company.setPhone(command.phone());
+        // In memory only: nothing is persisted unless the checks below pass. The aggregate normalises the RUC.
+        company.replaceWith(command);
+        // Another company holding the RUC is a conflict; the company's own RUC is not.
+        if (buyerCompanyRepository.existsByRucAndIdNot(company.getRuc(), company.getId())) {
+            return Result.failure(rucConflict(company.getRuc()));
+        }
         return Result.success(buyerCompanyRepository.save(company));
     }
 
