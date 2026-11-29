@@ -13,17 +13,20 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 import com.halofuel.fuelbridge.platform.iam.application.commandservices.ProviderCompanyCommandService;
 import com.halofuel.fuelbridge.platform.iam.application.queryservices.ProviderCompanyQueryService;
+import com.halofuel.fuelbridge.platform.iam.domain.model.aggregates.ProviderCompany;
 import com.halofuel.fuelbridge.platform.iam.domain.model.queries.GetAllProviderCompaniesQuery;
 import com.halofuel.fuelbridge.platform.iam.domain.model.queries.GetProviderCompanyByIdQuery;
-import com.halofuel.fuelbridge.platform.iam.domain.repositories.ProviderCompanyRepository;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.CreateProviderCompanyResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.ProviderCompanyDetailResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.ProviderCompanyResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.CreateProviderCompanyCommandFromResourceAssembler;
+import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.UpdateProviderCompanyCommandFromResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.ProviderCompanyDetailResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.ProviderCompanyResourceFromEntityAssembler;
 import com.halofuel.fuelbridge.platform.ordering.application.queryservices.FuelOrderQueryService;
 import com.halofuel.fuelbridge.platform.ordering.domain.model.queries.GetFuelOrdersByProviderIdQuery;
+import com.halofuel.fuelbridge.platform.shared.application.result.ApplicationError;
+import com.halofuel.fuelbridge.platform.shared.application.result.Result;
 import com.halofuel.fuelbridge.platform.shared.interfaces.rest.transform.ResponseEntityAssembler;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -50,16 +53,13 @@ public class ProviderCompaniesController {
 
     private final ProviderCompanyCommandService providerCompanyCommandService;
     private final ProviderCompanyQueryService providerCompanyQueryService;
-    private final ProviderCompanyRepository providerCompanyRepository;
     private final FuelOrderQueryService fuelOrderQueryService;
 
     public ProviderCompaniesController(ProviderCompanyCommandService providerCompanyCommandService,
                                        ProviderCompanyQueryService providerCompanyQueryService,
-                                       ProviderCompanyRepository providerCompanyRepository,
                                        FuelOrderQueryService fuelOrderQueryService) {
         this.providerCompanyCommandService = providerCompanyCommandService;
         this.providerCompanyQueryService = providerCompanyQueryService;
-        this.providerCompanyRepository = providerCompanyRepository;
         this.fuelOrderQueryService = fuelOrderQueryService;
     }
 
@@ -77,6 +77,7 @@ public class ProviderCompaniesController {
             @ApiResponse(responseCode = "201", description = "Registro creado correctamente.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProviderCompanyResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"id\":202,\"name\":\"Combustibles Andina SAC\",\"ruc\":\"20601234567\",\"rating\":4.7,\"address\":\"Av. Nestor Gambetta 5800, Callao\",\"phone\":\"+51976543210\",\"fuelTypesOffered\":[\"DIESEL\",\"GASOLINE_95\"],\"description\":\"Suministro de combustibles para obras y flotas en Lima y Callao.\"}"))),
             @ApiResponse(responseCode = "400", description = "Solicitud inválida.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"VALIDATION_ERROR\",\"message\":\"Solicitud inválida para registrar empresa proveedora\",\"details\":\"El proveedor Distribuidora Andina SAC requiere un RUC de 11 dígitos y un correo de contacto válido.\"}"))),
             @ApiResponse(responseCode = "403", description = "Origen CORS rechazado.", content = @Content(mediaType = "*/*", schema = @Schema(type = "string"), examples = @ExampleObject(name = "corsRechazado", value = "Invalid CORS request"))),
+            @ApiResponse(responseCode = "409", description = "El RUC ya está registrado por otra empresa proveedora.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "conflicto", summary = "RUC duplicado", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"PROVIDERCOMPANY_CONFLICT\",\"message\":\"Conflict with ProviderCompany\",\"details\":\"RUC 20609876543 is already registered\"}"))),
             @ApiResponse(responseCode = "500", description = "Error interno.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: registrar empresa proveedora\",\"details\":\"Ocurrió un error al procesar los datos de empresa proveedora en FuelBridge.\"}")))
     })
     @PostMapping
@@ -173,22 +174,23 @@ public class ProviderCompaniesController {
             @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado.", content = @Content),
             @ApiResponse(responseCode = "403", description = "Origen CORS rechazado.", content = @Content(mediaType = "*/*", schema = @Schema(type = "string"), examples = @ExampleObject(name = "corsRechazado", value = "Invalid CORS request"))),
             @ApiResponse(responseCode = "404", description = "Recurso no encontrado.", content = @Content),
+            @ApiResponse(responseCode = "409", description = "El RUC ya está registrado por otra empresa proveedora.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "conflicto", summary = "RUC duplicado", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"PROVIDERCOMPANY_CONFLICT\",\"message\":\"Conflict with ProviderCompany\",\"details\":\"RUC 20609876543 is already registered\"}"))),
             @ApiResponse(responseCode = "500", description = "Error interno.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: actualizar empresa proveedora\",\"details\":\"Ocurrió un error al procesar los datos de empresa proveedora en FuelBridge.\"}")))
     })
     @PutMapping("/{providerId}")
-    public ResponseEntity<ProviderCompanyResource> updateProviderCompany(@PathVariable Long providerId,
-                                                                         @RequestBody CreateProviderCompanyResource resource) {
-        var result = providerCompanyRepository.findById(providerId);
-        if (result.isEmpty()) return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        var provider = result.get();
-        provider.setName(resource.name());
-        provider.setRuc(resource.ruc());
-        provider.setRating(resource.rating());
-        provider.setAddress(resource.address());
-        provider.setPhone(resource.phone());
-        provider.setFuelTypesOffered(resource.fuelTypesOffered());
-        provider.setDescription(resource.description());
-        var updated = providerCompanyRepository.save(provider);
-        return new ResponseEntity<>(ProviderCompanyResourceFromEntityAssembler.toResourceFromEntity(updated), HttpStatus.OK);
+    public ResponseEntity<?> updateProviderCompany(@PathVariable Long providerId,
+                                                @RequestBody CreateProviderCompanyResource resource) {
+        var command = UpdateProviderCompanyCommandFromResourceAssembler.toCommandFromResource(providerId, resource);
+        var result = providerCompanyCommandService.handle(command);
+        // An unknown company keeps the empty 404 of the other lookups by id; any other failure
+        // (such as the RUC conflict) answers with the standard error body.
+        if (result instanceof Result.Failure<ProviderCompany, ApplicationError> failure
+                && failure.error().code().endsWith("_NOT_FOUND")) {
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+        return ResponseEntityAssembler.toResponseEntityFromResult(
+                result,
+                ProviderCompanyResourceFromEntityAssembler::toResourceFromEntity,
+                HttpStatus.OK);
     }
 }
