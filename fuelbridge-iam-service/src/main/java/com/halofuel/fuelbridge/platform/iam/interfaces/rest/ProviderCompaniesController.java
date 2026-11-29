@@ -12,14 +12,17 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 import com.halofuel.fuelbridge.platform.iam.application.commandservices.ProviderCompanyCommandService;
+import com.halofuel.fuelbridge.platform.iam.application.outboundservices.CompanyOrderHistory;
 import com.halofuel.fuelbridge.platform.iam.application.queryservices.ProviderCompanyQueryService;
 import com.halofuel.fuelbridge.platform.iam.domain.model.aggregates.ProviderCompany;
 import com.halofuel.fuelbridge.platform.iam.domain.model.queries.GetAllProviderCompaniesQuery;
 import com.halofuel.fuelbridge.platform.iam.domain.model.queries.GetProviderCompanyByIdQuery;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.CreateProviderCompanyResource;
+import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.ProviderCompanyDetailResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.ProviderCompanyResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.CreateProviderCompanyCommandFromResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.UpdateProviderCompanyCommandFromResourceAssembler;
+import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.ProviderCompanyDetailResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.ProviderCompanyResourceFromEntityAssembler;
 import com.halofuel.fuelbridge.platform.shared.application.result.ApplicationError;
 import com.halofuel.fuelbridge.platform.shared.application.result.Result;
@@ -49,11 +52,14 @@ public class ProviderCompaniesController {
 
     private final ProviderCompanyCommandService providerCompanyCommandService;
     private final ProviderCompanyQueryService providerCompanyQueryService;
+    private final CompanyOrderHistory companyOrderHistory;
 
     public ProviderCompaniesController(ProviderCompanyCommandService providerCompanyCommandService,
-                                       ProviderCompanyQueryService providerCompanyQueryService) {
+                                       ProviderCompanyQueryService providerCompanyQueryService,
+                                       CompanyOrderHistory companyOrderHistory) {
         this.providerCompanyCommandService = providerCompanyCommandService;
         this.providerCompanyQueryService = providerCompanyQueryService;
+        this.companyOrderHistory = companyOrderHistory;
     }
 
     @io.swagger.v3.oas.annotations.security.SecurityRequirements
@@ -123,6 +129,30 @@ public class ProviderCompaniesController {
         return result.map(company -> new ResponseEntity<>(
                         ProviderCompanyResourceFromEntityAssembler.toResourceFromEntity(company), HttpStatus.OK))
                 .orElse(new ResponseEntity<>(HttpStatus.NOT_FOUND));
+    }
+
+    @Operation(
+            summary = "Consultar detalle de empresa proveedora con historial de pedidos",
+            description = "Devuelve los datos del proveedor junto con su historial completo de pedidos de combustible.",
+            security = { @SecurityRequirement(name = "bearerAuth") },
+            parameters = {
+                    @Parameter(name = "providerId", in = ParameterIn.PATH, required = true, description = "Identificador de la empresa proveedora.", example = "202")
+            }
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Operación completada correctamente. Si el servicio de pedidos no responde, devuelve la empresa con orders vacío y ordersAvailable=false.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProviderCompanyDetailResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"id\":202,\"name\":\"Combustibles Andina SAC\",\"ruc\":\"20601234567\",\"rating\":4.7,\"address\":\"Av. Nestor Gambetta 5800, Callao\",\"phone\":\"+51976543210\",\"fuelTypesOffered\":[\"DIESEL\",\"GASOLINE_95\"],\"description\":\"Suministro de combustibles para obras y flotas en Lima y Callao.\",\"orders\":[{\"id\":1,\"requestedQuantity\":500.0,\"totalPrice\":1500.0,\"status\":\"CONFIRMED\",\"deliveryAddress\":\"Av. Industrial 123\",\"scheduledDate\":\"2026-10-15\"}],\"ordersAvailable\":true}"))),
+            @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado.", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Empresa proveedora no encontrada.", content = @Content),
+            @ApiResponse(responseCode = "500", description = "Error interno.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: consultar detalle de empresa proveedora\",\"details\":\"Ocurrió un error al procesar los datos de empresa proveedora en FuelBridge.\"}")))
+    })
+    @GetMapping("/{providerId}/details")
+    public ResponseEntity<ProviderCompanyDetailResource> getProviderCompanyDetail(@PathVariable Long providerId) {
+        var result = providerCompanyQueryService.handle(new GetProviderCompanyByIdQuery(providerId));
+        if (result.isEmpty()) return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        var history = companyOrderHistory.findByProviderCompany(providerId);
+        return new ResponseEntity<>(
+                ProviderCompanyDetailResourceAssembler.toResource(result.get(), history),
+                HttpStatus.OK);
     }
 
     @Operation(

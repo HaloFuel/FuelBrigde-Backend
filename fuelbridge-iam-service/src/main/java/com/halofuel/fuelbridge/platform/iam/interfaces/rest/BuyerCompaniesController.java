@@ -12,12 +12,15 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 import com.halofuel.fuelbridge.platform.iam.application.commandservices.BuyerCompanyCommandService;
+import com.halofuel.fuelbridge.platform.iam.application.outboundservices.CompanyOrderHistory;
 import com.halofuel.fuelbridge.platform.iam.application.queryservices.BuyerCompanyQueryService;
 import com.halofuel.fuelbridge.platform.iam.domain.model.aggregates.BuyerCompany;
 import com.halofuel.fuelbridge.platform.iam.domain.model.queries.GetAllBuyerCompaniesQuery;
 import com.halofuel.fuelbridge.platform.iam.domain.model.queries.GetBuyerCompanyByIdQuery;
+import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.BuyerCompanyDetailResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.BuyerCompanyResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.CreateBuyerCompanyResource;
+import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.BuyerCompanyDetailResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.BuyerCompanyResourceFromEntityAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.CreateBuyerCompanyCommandFromResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.UpdateBuyerCompanyCommandFromResourceAssembler;
@@ -38,7 +41,7 @@ import java.util.List;
  * REST controller that exposes CRUD endpoints for buyer company management (US-40).
  * Handles registration, listing, retrieval and update of companies
  * that request fuel through the FuelBridge platform.
- * The order-history detail (GET /{id}/details) is not part of this copy yet: it depends on Ordering and is added back in a later step.
+ * Includes order history retrieval per company (US-29/TS-09), read from the order source through CompanyOrderHistory.
  *
  * Base path: /api/v1/buyer-companies
  */
@@ -49,11 +52,14 @@ public class BuyerCompaniesController {
 
     private final BuyerCompanyCommandService buyerCompanyCommandService;
     private final BuyerCompanyQueryService buyerCompanyQueryService;
+    private final CompanyOrderHistory companyOrderHistory;
 
     public BuyerCompaniesController(BuyerCompanyCommandService buyerCompanyCommandService,
-                                    BuyerCompanyQueryService buyerCompanyQueryService) {
+                                    BuyerCompanyQueryService buyerCompanyQueryService,
+                                    CompanyOrderHistory companyOrderHistory) {
         this.buyerCompanyCommandService = buyerCompanyCommandService;
         this.buyerCompanyQueryService = buyerCompanyQueryService;
+        this.companyOrderHistory = companyOrderHistory;
     }
 
     @io.swagger.v3.oas.annotations.security.SecurityRequirements
@@ -121,6 +127,30 @@ public class BuyerCompaniesController {
         return result.map(company -> new ResponseEntity<>(
                         BuyerCompanyResourceFromEntityAssembler.toResourceFromEntity(company), HttpStatus.OK))
                 .orElse(new ResponseEntity<>(HttpStatus.NOT_FOUND));
+    }
+
+    @Operation(
+            summary = "Consultar detalle de empresa compradora con historial de pedidos",
+            description = "Devuelve los datos de la empresa compradora junto con su historial completo de pedidos de combustible.",
+            security = { @SecurityRequirement(name = "bearerAuth") },
+            parameters = {
+                    @Parameter(name = "companyId", in = ParameterIn.PATH, required = true, description = "Identificador de la empresa compradora.", example = "101")
+            }
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Operación completada correctamente. Si el servicio de pedidos no responde, devuelve la empresa con orders vacío y ordersAvailable=false.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = BuyerCompanyDetailResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"id\":101,\"name\":\"Constructora Costa Sur SAC\",\"ruc\":\"20609876543\",\"sector\":\"CONSTRUCTION\",\"address\":\"Av. Separadora Industrial 2450, Lima\",\"contactEmail\":\"compras@costasur.example\",\"phone\":\"+51987654321\",\"orders\":[{\"id\":1,\"requestedQuantity\":500.0,\"totalPrice\":1500.0,\"status\":\"CONFIRMED\",\"deliveryAddress\":\"Av. Industrial 123\",\"scheduledDate\":\"2026-10-15\"}],\"ordersAvailable\":true}"))),
+            @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado.", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Empresa compradora no encontrada.", content = @Content),
+            @ApiResponse(responseCode = "500", description = "Error interno.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: consultar detalle de empresa compradora\",\"details\":\"Ocurrió un error al procesar los datos de empresa compradora en FuelBridge.\"}")))
+    })
+    @GetMapping("/{companyId}/details")
+    public ResponseEntity<BuyerCompanyDetailResource> getBuyerCompanyDetail(@PathVariable Long companyId) {
+        var result = buyerCompanyQueryService.handle(new GetBuyerCompanyByIdQuery(companyId));
+        if (result.isEmpty()) return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        var history = companyOrderHistory.findByBuyerCompany(companyId);
+        return new ResponseEntity<>(
+                BuyerCompanyDetailResourceAssembler.toResource(result.get(), history),
+                HttpStatus.OK);
     }
 
     @Operation(
