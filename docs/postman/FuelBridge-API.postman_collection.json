@@ -2,13 +2,13 @@
   "info": {
     "_postman_id": "71d40c23-3ebb-59e6-be96-00d75a59e772",
     "name": "FuelBridge API",
-    "description": "Endpoints del monolito FuelBridge (puerto 8080), organizados por bounded context. Los gateways reenvían a los microservicios Catalog, Equipment, Inventory y Reporting. Incluye endpoints de comunicación entre servicios (por ejemplo, Users > Consultar usuario de una empresa, que consumen Ordering y Notification con token de servicio: esos requests generan el token con la variable de environment serviceJwtSecret).\n\nUso: importa también FuelBridge-Local.postman_environment.json, selecciona el environment, ejecuta Authentication > Iniciar sesión (guarda {{token}} y {{userId}}) y el resto de peticiones usa Authorization: Bearer {{token}}.",
+    "description": "Endpoints de FuelBridge organizados por bounded context. Por defecto van al monolito ({{baseUrl}}, puerto 8080), cuyos gateways reenvían a los microservicios Catalog, Equipment, Inventory y Reporting. IAM existe en dos lugares mientras se completa su extracción: la copia que conserva el monolito (carpetas Authentication, Users, Buyer Companies y Provider Companies, en {{baseUrl}}) y el servicio fuelbridge-iam-service ({{iamUrl}}, puerto 8089; carpeta IAM Service), que comparten la base fuelbridge_platform. Incluye endpoints de comunicación entre servicios (por ejemplo, Users > Consultar usuario de una empresa, que consumen Ordering y Notification con token de servicio: esos requests generan el token con la variable de environment serviceJwtSecret).\n\nUso: importa también FuelBridge-Local.postman_environment.json, selecciona el environment, ejecuta Authentication > Iniciar sesión (guarda {{token}} y {{userId}}) y el resto de peticiones usa Authorization: Bearer {{token}}. La carpeta IAM Service es autocontenida y guarda sus propias variables ({{iamToken}}, {{iamUsername}} y los ids de lo que crea).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
       "name": "Authentication",
-      "description": "Registro, inicio y cierre de sesión (JWT) y recuperación de contraseña. Los endpoints sign-up, sign-in, forgot-password y reset-password son públicos.",
+      "description": "Registro, inicio y cierre de sesión (JWT) y recuperación de contraseña. Los endpoints sign-up, sign-in, forgot-password y reset-password son públicos. Contra la copia de IAM que conserva el monolito ({{baseUrl}}). La versión contra el servicio IAM está en la carpeta IAM Service (puerto 8089).",
       "item": [
         {
           "name": "Registrar usuario",
@@ -204,7 +204,7 @@
     },
     {
       "name": "Users",
-      "description": "Consulta de usuarios (por id y por empresa) y edición del propio perfil.",
+      "description": "Consulta de usuarios (por id y por empresa) y edición del propio perfil. Contra la copia de IAM que conserva el monolito ({{baseUrl}}). La versión contra el servicio IAM está en la carpeta IAM Service (puerto 8089).",
       "item": [
         {
           "name": "Listar usuarios",
@@ -465,7 +465,7 @@
     },
     {
       "name": "Buyer Companies",
-      "description": "Empresas compradoras (IAM). El registro (POST) es público.",
+      "description": "Empresas compradoras (IAM). El registro (POST) es público. Contra la copia de IAM que conserva el monolito ({{baseUrl}}). La versión contra el servicio IAM está en la carpeta IAM Service (puerto 8089).",
       "item": [
         {
           "name": "Registrar empresa compradora",
@@ -652,7 +652,7 @@
     },
     {
       "name": "Provider Companies",
-      "description": "Empresas proveedoras (IAM). El registro (POST) es público.",
+      "description": "Empresas proveedoras (IAM). El registro (POST) es público. Contra la copia de IAM que conserva el monolito ({{baseUrl}}). La versión contra el servicio IAM está en la carpeta IAM Service (puerto 8089).",
       "item": [
         {
           "name": "Registrar empresa proveedora",
@@ -834,6 +834,577 @@
             "description": "Reemplaza los datos del proveedor existente, incluidos rating, fuelTypesOffered y descripción."
           },
           "response": []
+        }
+      ]
+    },
+    {
+      "name": "IAM Service (puerto 8089)",
+      "description": "Las mismas capacidades de IAM, pero contra el servicio fuelbridge-iam-service ({{iamUrl}}, puerto 8089) en vez de la copia que el monolito conserva en {{baseUrl}} (puerto 8080). Mientras convivan, ambos usan la misma base fuelbridge_platform: lo que crea uno lo ve el otro, y un token emitido por uno vale en el otro. La carpeta es autocontenida: crea su propia empresa y su propio usuario (datos aleatorios por corrida), así que se puede repetir y no depende de Authentication. Requiere serviceJwtSecret en el environment para los dos requests de token de servicio.",
+      "item": [
+        {
+          "name": "Registrar empresa compradora (IAM Service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/buyer-companies",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "buyer-companies"
+              ]
+            },
+            "description": "Registra una empresa compradora en el servicio IAM (puerto 8089). El RUC se genera aleatorio en cada corrida (pre-request) para poder repetir la colección. Guarda {{iamBuyerCompanyId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Compradora IAM Service SAC\",\n  \"ruc\": \"{{iamBuyerRuc}}\",\n  \"sector\": \"CONSTRUCTION\",\n  \"address\": \"Av. Separadora Industrial 2450, Lima\",\n  \"contactEmail\": \"compras@iam-service.example\",\n  \"phone\": \"+51987654321\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"iamBuyerRuc\", \"20\" + String(Math.floor(Math.random() * 1e9)).padStart(9, \"0\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service registers a buyer company\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set(\"iamBuyerCompanyId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar usuario (IAM Service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/authentication/sign-up",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authentication",
+                "sign-up"
+              ]
+            },
+            "description": "Registra un usuario en el servicio IAM, vinculado a la empresa compradora del paso anterior. El nombre de usuario es aleatorio por corrida. Guarda {{iamUsername}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{iamUsername}}\",\n  \"password\": \"IamService!Clave2026\",\n  \"roles\": [\"ROLE_BUYER\"],\n  \"companyId\": {{iamBuyerCompanyId}},\n  \"providerId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"iamUsername\", \"iam.\" + Date.now() + \"@empresa.example\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service registers a user\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set(\"iamUsername\", pm.response.json().username);",
+                  "  pm.environment.set(\"iamUserId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar sesión (IAM Service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/authentication/sign-in",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authentication",
+                "sign-in"
+              ]
+            },
+            "description": "Inicia sesión en el servicio IAM con el usuario del paso anterior. El token vale también en el monolito (mismo secreto y misma base). Guarda {{iamToken}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{iamUsername}}\",\n  \"password\": \"IamService!Clave2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service sign-in returns 200 and a token\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.token).to.be.a(\"string\").and.not.empty;",
+                  "  pm.environment.set(\"iamToken\", body.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar usuarios (IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{iamToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/users",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users"
+              ]
+            },
+            "description": "Lista los usuarios en el servicio IAM."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service lists the users\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.be.an(\"array\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar usuario (IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{iamToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/users/:userId",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                ":userId"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{iamUserId}}",
+                  "description": "Usuario creado en esta corrida."
+                }
+              ]
+            },
+            "description": "Consulta en el servicio IAM al usuario creado en esta corrida."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service returns the registered user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().username).to.eql(pm.environment.get(\"iamUsername\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar usuario de una empresa (token de servicio, IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/users/company/:companyId",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "company",
+                ":companyId"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "{{iamBuyerCompanyId}}",
+                  "description": "Empresa compradora creada en esta corrida."
+                }
+              ]
+            },
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (ROLE_SERVICE); con un JWT de usuario se rechaza con 401 (semánticamente sería 403; hoy sale 401). Va contra el servicio IAM ({{iamUrl}}, puerto 8089) y usa el mismo script pre-request que la versión del monolito: genera un token de servicio de 5 minutos con serviceJwtSecret. Devuelve el usuario registrado para la empresa de esta corrida."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Este endpoint es de uso exclusivo entre servicios: exige un token de servicio (ROLE_SERVICE), no el JWT de usuario.",
+                  "// Se genera aquí uno de 5 minutos, firmado con el mismo secreto compartido que usa el stack (AUTHORIZATION_JWT_SECRET).",
+                  "const secret = pm.environment.get(\"serviceJwtSecret\");",
+                  "if (!secret) {",
+                  "  throw new Error(\"Define serviceJwtSecret en el environment con el valor de AUTHORIZATION_JWT_SECRET: este request requiere un token de servicio.\");",
+                  "}",
+                  "// jjwt elige el algoritmo por el tamaño de la clave: 32+ bytes HS256, 48+ HS384, 64+ HS512.",
+                  "const bytes = CryptoJS.enc.Utf8.parse(secret).sigBytes;",
+                  "const alg = bytes >= 64 ? \"HS512\" : bytes >= 48 ? \"HS384\" : \"HS256\";",
+                  "const b64url = (b64) => b64.replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(obj))));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const unsigned = enc({ alg: alg, typ: \"JWT\" }) + \".\" + enc({ sub: \"fuelbridge-postman\", iat: now, exp: now + 300 });",
+                  "const signature = b64url(CryptoJS.enc.Base64.stringify(CryptoJS[\"Hmac\" + alg.replace(\"HS\", \"SHA\")](unsigned, secret)));",
+                  "pm.variables.set(\"serviceToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service returns the company's user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.companyId).to.eql(Number(pm.environment.get(\"iamBuyerCompanyId\")));",
+                  "  pm.expect(body.username).to.eql(pm.environment.get(\"iamUsername\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar usuario de una empresa sin usuario (404, token de servicio, IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/users/company/:companyId",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "company",
+                ":companyId"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "999999999",
+                  "description": "Empresa que no tiene usuario."
+                }
+              ]
+            },
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS. Va contra el servicio IAM (puerto 8089) con token de servicio. Con una empresa sin usuario responde 404 sin cuerpo."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Este endpoint es de uso exclusivo entre servicios: exige un token de servicio (ROLE_SERVICE), no el JWT de usuario.",
+                  "// Se genera aquí uno de 5 minutos, firmado con el mismo secreto compartido que usa el stack (AUTHORIZATION_JWT_SECRET).",
+                  "const secret = pm.environment.get(\"serviceJwtSecret\");",
+                  "if (!secret) {",
+                  "  throw new Error(\"Define serviceJwtSecret en el environment con el valor de AUTHORIZATION_JWT_SECRET: este request requiere un token de servicio.\");",
+                  "}",
+                  "// jjwt elige el algoritmo por el tamaño de la clave: 32+ bytes HS256, 48+ HS384, 64+ HS512.",
+                  "const bytes = CryptoJS.enc.Utf8.parse(secret).sigBytes;",
+                  "const alg = bytes >= 64 ? \"HS512\" : bytes >= 48 ? \"HS384\" : \"HS256\";",
+                  "const b64url = (b64) => b64.replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(obj))));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const unsigned = enc({ alg: alg, typ: \"JWT\" }) + \".\" + enc({ sub: \"fuelbridge-postman\", iat: now, exp: now + 300 });",
+                  "const signature = b64url(CryptoJS.enc.Base64.stringify(CryptoJS[\"Hmac\" + alg.replace(\"HS\", \"SHA\")](unsigned, secret)));",
+                  "pm.variables.set(\"serviceToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service: company without a user returns 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar detalle de empresa compradora con historial de pedidos (IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{iamToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/buyer-companies/:companyId/details",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "buyer-companies",
+                ":companyId",
+                "details"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "{{iamBuyerCompanyId}}",
+                  "description": "Empresa compradora creada en esta corrida."
+                }
+              ]
+            },
+            "description": "Detalle de la empresa creada en esta corrida. El servicio IAM lee el historial de pedidos por REST de ORDERING_SERVICE_URL (hoy el monolito). Si ese servicio no responde, devuelve la empresa con orders vacío y ordersAvailable=false en lugar de fallar."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service returns the buyer company detail with its order history flag\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.eql(Number(pm.environment.get(\"iamBuyerCompanyId\")));",
+                  "  pm.expect(body.orders).to.be.an(\"array\");",
+                  "  pm.expect(body.ordersAvailable).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar empresa proveedora (IAM Service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/provider-companies",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "provider-companies"
+              ]
+            },
+            "description": "Registra una empresa proveedora en el servicio IAM (RUC aleatorio por corrida). Guarda {{iamProviderCompanyId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Proveedora IAM Service SAC\",\n  \"ruc\": \"{{iamProviderRuc}}\",\n  \"rating\": 4.5,\n  \"address\": \"Av. Nestor Gambetta 5800, Callao\",\n  \"phone\": \"+51976543210\",\n  \"fuelTypesOffered\": [\"DIESEL\"],\n  \"description\": \"Empresa creada por la colección contra el servicio IAM.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"iamProviderRuc\", \"20\" + String(Math.floor(Math.random() * 1e9)).padStart(9, \"0\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service registers a provider company\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set(\"iamProviderCompanyId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar detalle de empresa proveedora con historial de pedidos (IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{iamToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/provider-companies/:providerId/details",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "provider-companies",
+                ":providerId",
+                "details"
+              ],
+              "variable": [
+                {
+                  "key": "providerId",
+                  "value": "{{iamProviderCompanyId}}",
+                  "description": "Empresa proveedora creada en esta corrida."
+                }
+              ]
+            },
+            "description": "Detalle de la empresa proveedora creada en el paso anterior, con su historial de pedidos leído por REST (ver el detalle de compradora)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service returns the provider company detail with its order history flag\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.eql(Number(pm.environment.get(\"iamProviderCompanyId\")));",
+                  "  pm.expect(body.orders).to.be.an(\"array\");",
+                  "  pm.expect(body.ordersAvailable).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -3249,6 +3820,10 @@
     {
       "key": "baseUrl",
       "value": "http://localhost:8080"
+    },
+    {
+      "key": "iamUrl",
+      "value": "http://localhost:8089"
     }
   ]
 }
