@@ -105,6 +105,18 @@ public class UserLookupByCompanySteps {
         response = mockMvc.perform(get("/api/v1/users/company/{companyId}", companyId)).andReturn();
     }
 
+    /**
+     * Denied means 401 or 403 and no user data. Which of the two depends on the container: MockMvc shows the
+     * semantic 403, a real server shows 401 because the error dispatch to /error is unauthenticated.
+     */
+    @Then("the lookup request should be denied")
+    public void theLookupRequestShouldBeDenied() throws Exception {
+        assertNotNull(response);
+        var status = response.getResponse().getStatus();
+        assertTrue(status == 401 || status == 403, "expected the request to be denied (401 or 403) but was " + status);
+        assertFalse(response.getResponse().getContentAsString().contains("username"));
+    }
+
     @Then("the lookup response status code should be {int}")
     public void theLookupResponseStatusCodeShouldBe(int expectedStatus) {
         assertNotNull(response);

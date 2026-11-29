@@ -337,7 +337,7 @@
                 }
               ]
             },
-            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (authority ROLE_SERVICE), no el JWT de usuario; con un JWT de usuario responde 403. Ordering y Notification lo llaman así para obtener el usuario de la empresa compradora al que dirigen sus notificaciones. El script pre-request genera un token de servicio de 5 minutos con la variable de environment serviceJwtSecret (el mismo AUTHORIZATION_JWT_SECRET del stack). Si la empresa tuviera varios usuarios, devuelve el de menor id. Requiere haber ejecutado antes Authentication > Registrar usuario (crea el usuario de la empresa 101). Responde 200 con id, username, roles, companyId y providerId."
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (authority ROLE_SERVICE), no el JWT de usuario; con un JWT de usuario se rechaza con 401 (semánticamente sería 403; hoy sale 401). Ordering y Notification lo llaman así para obtener el usuario de la empresa compradora al que dirigen sus notificaciones. El script pre-request genera un token de servicio de 5 minutos con la variable de environment serviceJwtSecret (el mismo AUTHORIZATION_JWT_SECRET del stack). Si la empresa tuviera varios usuarios, devuelve el de menor id. Requiere haber ejecutado antes Authentication > Registrar usuario (crea el usuario de la empresa 101). Responde 200 con id, username, roles, companyId y providerId."
           },
           "response": []
         },
@@ -408,7 +408,7 @@
                 }
               ]
             },
-            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (authority ROLE_SERVICE), no el JWT de usuario; con un JWT de usuario responde 403 también para empresas sin usuario. El script pre-request genera el token de servicio con la variable de environment serviceJwtSecret. Con una empresa que no tiene usuario asociado responde 404 sin cuerpo; los servicios clientes lo interpretan como \"la empresa no tiene usuario\"."
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (authority ROLE_SERVICE), no el JWT de usuario; con un JWT de usuario se rechaza con 401 (semánticamente sería 403; hoy sale 401), también para empresas sin usuario. El script pre-request genera el token de servicio con la variable de environment serviceJwtSecret. Con una empresa que no tiene usuario asociado responde 404 sin cuerpo; los servicios clientes lo interpretan como \"la empresa no tiene usuario\"."
           },
           "response": []
         },

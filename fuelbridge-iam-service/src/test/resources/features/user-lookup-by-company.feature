@@ -3,7 +3,10 @@ Feature: User Lookup by Company
   As another FuelBridge service
   I want to find the user that belongs to a buyer company
   So that I can address notifications to that user
-  # The endpoint is reserved for service tokens: a user token is rejected with 403.
+  # The endpoint is reserved for service tokens: a user token is DENIED. Semantically that is a 403, but a real
+  # server answers 401 (see UserLookupByCompanyRealServerTest), while MockMvc, which has no error dispatch, shows
+  # 403. These scenarios therefore assert that the request is denied and reveals nothing, and the exact status is
+  # asserted against a real server.
 
   Scenario: A service looking up the user of an existing company receives its data
     Given a registered user named "compras.servicio" linked to company 880101
@@ -32,19 +35,19 @@ Feature: User Lookup by Company
   Scenario: A buyer user cannot look up the user of their own company
     Given a registered user named "compras.propio" linked to company 880103
     When the registered user requests the user of company 880103 with their own user token
-    Then the lookup response status code should be 403
+    Then the lookup request should be denied
 
-  Scenario: A buyer user gets forbidden for a company without user, so nothing about it is revealed
+  Scenario: A buyer user is denied for a company without user, so nothing about it is revealed
     Given a registered user named "compras.curioso" linked to company 880104
     And no user is linked to company 880105
     When the registered user requests the user of company 880105 with their own user token
-    Then the lookup response status code should be 403
+    Then the lookup request should be denied
 
   Scenario: A buyer user cannot look up the user of another company
     Given a registered user named "empresa.a" linked to company 880106
     And a registered user named "empresa.b" linked to company 880107
     When the user linked to company 880106 requests the user of company 880107 with their own user token
-    Then the lookup response status code should be 403
+    Then the lookup request should be denied
     And the lookup response should not reveal the user linked to company 880107
 
   Scenario: Looking up the user of a company without a token is rejected

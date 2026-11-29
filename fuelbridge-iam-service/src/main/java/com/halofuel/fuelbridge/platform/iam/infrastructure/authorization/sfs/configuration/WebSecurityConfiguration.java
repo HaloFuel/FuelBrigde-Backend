@@ -80,6 +80,11 @@ public class WebSecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/authentication/sign-out").authenticated()
                         // Service-to-service lookup: only tokens issued to services (ROLE_SERVICE) may read it,
                         // never a user token, so one company cannot read another company's user.
+                        // NOTE: an authenticated user without ROLE_SERVICE should semantically get 403, but a real
+                        // server answers 401: the denial is sent to /error, that dispatch goes through this chain
+                        // again without the Bearer filter (it does not filter error dispatches), anonymous, and
+                        // anyRequest().authenticated() turns it into 401. MockMvc has no error dispatch and shows
+                        // 403, so only a real-server test sees it (UserLookupByCompanyRealServerTest).
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/company/**")
                                 .hasAuthority(BearerAuthorizationRequestFilter.SERVICE_AUTHORITY)
                         .requestMatchers(HttpMethod.POST,
