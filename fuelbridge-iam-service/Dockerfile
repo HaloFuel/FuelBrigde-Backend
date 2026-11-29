@@ -18,5 +18,5 @@ FROM eclipse-temurin:26-jre
 WORKDIR /app
 COPY --from=build /app/fuelbridge-iam-service/target/*.jar app.jar
 
-EXPOSE 8089
+EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
