@@ -4,11 +4,14 @@ import com.halofuel.fuelbridge.platform.iam.application.commandservices.BuyerCom
 import com.halofuel.fuelbridge.platform.iam.domain.model.aggregates.BuyerCompany;
 import com.halofuel.fuelbridge.platform.iam.domain.model.commands.CreateBuyerCompanyCommand;
 import com.halofuel.fuelbridge.platform.iam.domain.model.commands.UpdateBuyerCompanyCommand;
+import com.halofuel.fuelbridge.platform.iam.domain.model.exceptions.DuplicateRucException;
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.BuyerCompanyRepository;
 import com.halofuel.fuelbridge.platform.shared.application.result.ApplicationError;
 import com.halofuel.fuelbridge.platform.shared.application.result.Result;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 public class BuyerCompanyCommandServiceImpl implements BuyerCompanyCommandService {
 
@@ -29,8 +32,14 @@ public class BuyerCompanyCommandServiceImpl implements BuyerCompanyCommandServic
             }
             var saved = buyerCompanyRepository.save(buyerCompany);
             return Result.success(saved);
+        } catch (DuplicateRucException e) {
+            // Safety net: a concurrent registration took the RUC after the check above. Same 409 as the check.
+            return Result.failure(rucConflict(e.getRuc()));
         } catch (Exception e) {
-            return Result.failure(ApplicationError.unexpected("BuyerCompanyCommandService", e.getMessage()));
+            // The cause goes to the server log only; the response never carries persistence details.
+            log.error("Buyer company registration failed", e);
+            return Result.failure(ApplicationError.unexpected("BuyerCompanyCommandService",
+                    "The buyer company could not be registered"));
         }
     }
 
@@ -47,7 +56,12 @@ public class BuyerCompanyCommandServiceImpl implements BuyerCompanyCommandServic
         if (buyerCompanyRepository.existsByRucAndIdNot(company.getRuc(), company.getId())) {
             return Result.failure(rucConflict(company.getRuc()));
         }
-        return Result.success(buyerCompanyRepository.save(company));
+        try {
+            return Result.success(buyerCompanyRepository.save(company));
+        } catch (DuplicateRucException e) {
+            // Safety net: a concurrent update took the RUC after the check above. Same 409 as the check.
+            return Result.failure(rucConflict(e.getRuc()));
+        }
     }
 
     private static ApplicationError rucConflict(String ruc) {
