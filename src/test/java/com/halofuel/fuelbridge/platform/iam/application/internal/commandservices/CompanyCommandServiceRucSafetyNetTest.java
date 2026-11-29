@@ -5,6 +5,7 @@ import com.halofuel.fuelbridge.platform.iam.domain.model.aggregates.ProviderComp
 import com.halofuel.fuelbridge.platform.iam.domain.model.commands.CreateBuyerCompanyCommand;
 import com.halofuel.fuelbridge.platform.iam.domain.model.commands.CreateProviderCompanyCommand;
 import com.halofuel.fuelbridge.platform.iam.domain.model.commands.UpdateBuyerCompanyCommand;
+import com.halofuel.fuelbridge.platform.iam.domain.model.commands.UpdateProviderCompanyCommand;
 import com.halofuel.fuelbridge.platform.iam.domain.model.exceptions.DuplicateRucException;
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.BuyerCompanyRepository;
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.ProviderCompanyRepository;
@@ -109,6 +110,45 @@ class CompanyCommandServiceRucSafetyNetTest {
         assertThat(error.details()).isEqualTo("The buyer company could not be registered")
                 .doesNotContainIgnoringCase("secret_table").doesNotContainIgnoringCase("sql");
         assertThat(error.message()).doesNotContainIgnoringCase("secret_table");
+    }
+
+    @Test
+    void anyOtherBuyerUpdateFailureIsAGenericErrorWithoutTheExceptionText() {
+        var existing = new BuyerCompany(new CreateBuyerCompanyCommand("Vieja SAC", RUC, null, null, null, null));
+        existing.setId(9L);
+        when(buyers.findById(9L)).thenReturn(Optional.of(existing));
+        when(buyers.existsByRucAndIdNot(RUC, 9L)).thenReturn(false);
+        when(buyers.save(any(BuyerCompany.class)))
+                .thenThrow(new RuntimeException("NULL not allowed for column \"NAME\"; SQL [update buyer_companies]"));
+
+        var error = errorOf(buyerService.handle(new UpdateBuyerCompanyCommand(9L, null, RUC, null, null, null, null)));
+
+        assertThat(error.code()).isEqualTo("UNEXPECTED_ERROR");
+        assertThat(error.details()).isEqualTo("The buyer company could not be updated")
+                .doesNotContainIgnoringCase("NAME").doesNotContainIgnoringCase("sql");
+        assertThat(error.message()).doesNotContainIgnoringCase("buyer_companies");
+    }
+
+    @Test
+    void anyOtherProviderUpdateFailureIsAGenericError() {
+        var existing = new ProviderCompany(new CreateProviderCompanyCommand("Vieja SAC", RUC, null, null, null, List.of(), null));
+        existing.setId(4L);
+        when(providers.findById(4L)).thenReturn(Optional.of(existing));
+        when(providers.existsByRucAndIdNot(RUC, 4L)).thenReturn(false);
+        when(providers.save(any(ProviderCompany.class))).thenThrow(new RuntimeException("update provider_companies secret"));
+
+        var error = errorOf(providerService.handle(new UpdateProviderCompanyCommand(4L, null, RUC, null, null, null, List.of(), null)));
+
+        assertThat(error.details()).isEqualTo("The provider company could not be updated");
+    }
+
+    @Test
+    void anUpdateOfAnUnknownCompanyStillAnswersNotFoundAndNotAGenericError() {
+        when(buyers.findById(404L)).thenReturn(Optional.empty());
+
+        var error = errorOf(buyerService.handle(new UpdateBuyerCompanyCommand(404L, "X", RUC, null, null, null, null)));
+
+        assertThat(error.code()).endsWith("_NOT_FOUND");
     }
 
     @Test

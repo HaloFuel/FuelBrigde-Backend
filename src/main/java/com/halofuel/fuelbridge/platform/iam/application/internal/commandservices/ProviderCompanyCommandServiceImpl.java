@@ -45,22 +45,27 @@ public class ProviderCompanyCommandServiceImpl implements ProviderCompanyCommand
 
     @Override
     public Result<ProviderCompany, ApplicationError> handle(UpdateProviderCompanyCommand command) {
-        var existing = providerCompanyRepository.findById(command.providerId());
-        if (existing.isEmpty()) {
-            return Result.failure(ApplicationError.notFound("ProviderCompany", String.valueOf(command.providerId())));
-        }
-        var company = existing.get();
-        // In memory only: nothing is persisted unless the checks below pass. The aggregate normalises the RUC.
-        company.replaceWith(command);
-        // Another company holding the RUC is a conflict; the company's own RUC is not.
-        if (providerCompanyRepository.existsByRucAndIdNot(company.getRuc(), company.getId())) {
-            return Result.failure(rucConflict(company.getRuc()));
-        }
         try {
+            var existing = providerCompanyRepository.findById(command.providerId());
+            if (existing.isEmpty()) {
+                return Result.failure(ApplicationError.notFound("ProviderCompany", String.valueOf(command.providerId())));
+            }
+            var company = existing.get();
+            // In memory only: nothing is persisted unless the checks below pass. The aggregate normalises the RUC.
+            company.replaceWith(command);
+            // Another company holding the RUC is a conflict; the company's own RUC is not.
+            if (providerCompanyRepository.existsByRucAndIdNot(company.getRuc(), company.getId())) {
+                return Result.failure(rucConflict(company.getRuc()));
+            }
             return Result.success(providerCompanyRepository.save(company));
         } catch (DuplicateRucException e) {
             // Safety net: a concurrent update took the RUC after the check above. Same 409 as the check.
             return Result.failure(rucConflict(e.getRuc()));
+        } catch (Exception e) {
+            // The cause goes to the server log only; the response never carries persistence details.
+            log.error("Provider company update failed", e);
+            return Result.failure(ApplicationError.unexpected("ProviderCompanyCommandService",
+                    "The provider company could not be updated"));
         }
     }
 

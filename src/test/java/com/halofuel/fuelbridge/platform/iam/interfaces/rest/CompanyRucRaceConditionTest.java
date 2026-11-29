@@ -47,6 +47,8 @@ class CompanyRucRaceConditionTest {
     private static final String PROVIDER_PUT_RUC = "20880000402";
     private static final String BUYER_NULL_NAME_RUC = "20880000303";
     private static final String PROVIDER_NULL_NAME_RUC = "20880000403";
+    private static final String BUYER_PUT_NULL_NAME_RUC = "20880000305";
+    private static final String PROVIDER_PUT_NULL_NAME_RUC = "20880000405";
 
     private static final List<String> FORBIDDEN_IN_RESPONSES = List.of(
             "sql", "constraint", "insert into", "index", "buyer_companies", "provider_companies",
@@ -138,6 +140,24 @@ class CompanyRucRaceConditionTest {
         assertThat(json(provider).get("details").asText()).isEqualTo("The provider company could not be registered");
         assertNoDatabaseDetails(buyer);
         assertNoDatabaseDetails(provider);
+    }
+
+    @Test
+    void anUpdateWithoutNameIsAGenericErrorThatDoesNotLeakTheExceptionText() throws Exception {
+        // A PUT replaces the whole record and the name is required: the database raises a NOT NULL violation.
+        var buyer = json(register("/api/v1/buyer-companies", Map.of("name", "Con Nombre SAC", "ruc", BUYER_PUT_NULL_NAME_RUC), 201));
+        var provider = json(register("/api/v1/provider-companies", Map.of("name", "Con Nombre SAC", "ruc", PROVIDER_PUT_NULL_NAME_RUC), 201));
+
+        var buyerBody = update("/api/v1/buyer-companies/" + buyer.get("id").asLong(), Map.of("ruc", BUYER_PUT_NULL_NAME_RUC), 500);
+        var providerBody = update("/api/v1/provider-companies/" + provider.get("id").asLong(), Map.of("ruc", PROVIDER_PUT_NULL_NAME_RUC), 500);
+
+        assertThat(json(buyerBody).get("code").asText()).isEqualTo("UNEXPECTED_ERROR");
+        assertThat(json(buyerBody).get("message").asText()).isEqualTo("Unexpected error in BuyerCompanyCommandService");
+        assertThat(json(buyerBody).get("details").asText()).isEqualTo("The buyer company could not be updated");
+        assertThat(json(providerBody).get("message").asText()).isEqualTo("Unexpected error in ProviderCompanyCommandService");
+        assertThat(json(providerBody).get("details").asText()).isEqualTo("The provider company could not be updated");
+        assertNoDatabaseDetails(buyerBody);
+        assertNoDatabaseDetails(providerBody);
     }
 
     /** Registers (public endpoint, no credentials) and returns the response body, asserting the status. */

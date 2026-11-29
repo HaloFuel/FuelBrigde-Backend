@@ -45,22 +45,27 @@ public class BuyerCompanyCommandServiceImpl implements BuyerCompanyCommandServic
 
     @Override
     public Result<BuyerCompany, ApplicationError> handle(UpdateBuyerCompanyCommand command) {
-        var existing = buyerCompanyRepository.findById(command.companyId());
-        if (existing.isEmpty()) {
-            return Result.failure(ApplicationError.notFound("BuyerCompany", String.valueOf(command.companyId())));
-        }
-        var company = existing.get();
-        // In memory only: nothing is persisted unless the checks below pass. The aggregate normalises the RUC.
-        company.replaceWith(command);
-        // Another company holding the RUC is a conflict; the company's own RUC is not.
-        if (buyerCompanyRepository.existsByRucAndIdNot(company.getRuc(), company.getId())) {
-            return Result.failure(rucConflict(company.getRuc()));
-        }
         try {
+            var existing = buyerCompanyRepository.findById(command.companyId());
+            if (existing.isEmpty()) {
+                return Result.failure(ApplicationError.notFound("BuyerCompany", String.valueOf(command.companyId())));
+            }
+            var company = existing.get();
+            // In memory only: nothing is persisted unless the checks below pass. The aggregate normalises the RUC.
+            company.replaceWith(command);
+            // Another company holding the RUC is a conflict; the company's own RUC is not.
+            if (buyerCompanyRepository.existsByRucAndIdNot(company.getRuc(), company.getId())) {
+                return Result.failure(rucConflict(company.getRuc()));
+            }
             return Result.success(buyerCompanyRepository.save(company));
         } catch (DuplicateRucException e) {
             // Safety net: a concurrent update took the RUC after the check above. Same 409 as the check.
             return Result.failure(rucConflict(e.getRuc()));
+        } catch (Exception e) {
+            // The cause goes to the server log only; the response never carries persistence details.
+            log.error("Buyer company update failed", e);
+            return Result.failure(ApplicationError.unexpected("BuyerCompanyCommandService",
+                    "The buyer company could not be updated"));
         }
     }
 
