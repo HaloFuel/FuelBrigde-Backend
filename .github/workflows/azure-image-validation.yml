@@ -55,6 +55,9 @@ jobs:
           - service: ordering
             dockerfile: ./fuelbridge-ordering-service/Dockerfile
 
+          - service: iam
+            dockerfile: ./fuelbridge-iam-service/Dockerfile
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

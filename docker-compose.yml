@@ -361,5 +361,42 @@ services:
         condition: service_started
 
 
+  # IAM Service - Identidad y acceso (autenticacion, usuarios, empresas compradoras y proveedoras)
+  iam:
+    build:
+      context: .
+      dockerfile: fuelbridge-iam-service/Dockerfile
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8089:8080"
+
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql
+      PORT: "8080"
+
+      MYSQLHOST: mysql
+      MYSQLPORT: "3306"
+      # Misma base que el monolito mientras este conserve su copia de IAM: dos bases vivas para el mismo
+      # contexto serian dos fuentes de verdad. Pasara a fuelbridge_iam al retirar la copia del monolito.
+      MYSQLDATABASE: fuelbridge_platform
+      MYSQLUSER: root
+      MYSQLPASSWORD: ${MYSQL_ROOT_PASSWORD:?Define MYSQL_ROOT_PASSWORD}
+
+      AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET:?Define AUTHORIZATION_JWT_SECRET}
+
+      # Historial de pedidos de /details. Apunta al monolito (no al servicio ordering) porque los pedidos que
+      # ven Payment y Fulfillment viven en la base del monolito; se repunta al resolver la copia duplicada.
+      ORDERING_SERVICE_URL: http://platform:8080
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+      # El monolito crea y actualiza el esquema compartido y atiende los pedidos: iam arranca despues
+      platform:
+        condition: service_started
+
+
 volumes:
   mysql_data:
