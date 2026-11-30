@@ -61,12 +61,16 @@ public class PasswordResetSteps {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private RecordingPasswordResetNotifier notifier;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private User user;
     private String resetToken;
     private String firstResetToken;
     private MvcResult response;
+    private MvcResult previousResponse;
 
     @Given("a registered user with password {string}")
     public void aRegisteredUserWithPassword(String password) {
@@ -79,7 +83,7 @@ public class PasswordResetSteps {
     public void theUserRequestedAPasswordReset() throws Exception {
         requestReset(Map.of("username", user.getUsername()));
         assertEquals(200, response.getResponse().getStatus());
-        resetToken = tokenFromResponse();
+        resetToken = tokenDeliveredToTheUser();
     }
 
     @Given("the user requested a password reset again")
@@ -136,19 +140,45 @@ public class PasswordResetSteps {
         assertEquals(expectedStatus, response.getResponse().getStatus());
     }
 
-    @Then("the response should contain a reset token valid for one hour")
-    public void theResponseShouldContainAResetTokenValidForOneHour() throws Exception {
-        JsonNode body = objectMapper.readTree(response.getResponse().getContentAsString());
-        assertEquals(36, UUID.fromString(body.get("token").asText()).toString().length());
-        var expiresAt = Instant.parse(body.get("expiresAt").asText());
-        var remaining = Duration.between(Instant.now(), expiresAt);
+    @Then("the reset token should have been handed to the notifier for the user, valid for one hour")
+    public void theResetTokenShouldHaveBeenHandedToTheNotifier() {
+        var calls = notifier.sent();
+        assertEquals(1, calls.size(), "exactly one message must be sent: " + calls);
+        var call = calls.get(0);
+        assertEquals(user.getUsername(), call.recipient());
+        assertEquals(36, UUID.fromString(call.token()).toString().length());
+        var remaining = Duration.between(Instant.now(), call.expiresAt());
         assertTrue(remaining.compareTo(Duration.ofMinutes(59)) > 0 && remaining.compareTo(Duration.ofMinutes(61)) < 0,
                 "expiresAt should be about one hour away but was " + remaining);
     }
 
+    @Then("the response should not contain the reset token")
+    public void theResponseShouldNotContainTheResetToken() throws Exception {
+        var raw = response.getResponse().getContentAsString();
+        var token = tokenDeliveredToTheUser();
+        assertFalse(raw.contains(token), raw);
+        JsonNode body = objectMapper.readTree(raw);
+        assertFalse(body.has("token") || body.has("expiresAt"), raw);
+    }
+
+    @Then("both password reset responses should be identical in content type and body")
+    public void bothResponsesShouldBeIdentical() throws Exception {
+        assertNotNull(previousResponse, "two requests are needed");
+        assertEquals(previousResponse.getResponse().getStatus(), response.getResponse().getStatus());
+        assertEquals(previousResponse.getResponse().getContentType(), response.getResponse().getContentType());
+        assertEquals(previousResponse.getResponse().getContentAsString(), response.getResponse().getContentAsString());
+        assertFalse(response.getResponse().getContentAsString().isBlank());
+    }
+
+    @Then("no reset message should have been sent to {string}")
+    public void noResetMessageShouldHaveBeenSentTo(String recipient) {
+        assertTrue(notifier.lastSentTo(recipient).isEmpty(), "unexpected message to " + recipient);
+        assertTrue(userRepository.findByUsername(recipient).isEmpty());
+    }
+
     @Then("the reset token should be stored only as a hash")
     public void theResetTokenShouldBeStoredOnlyAsAHash() throws Exception {
-        var token = tokenFromResponse();
+        var token = tokenDeliveredToTheUser();
         assertTrue(tokenRepository.findByTokenHash(PasswordResetToken.hash(token)).isPresent());
         var rawRows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM password_reset_tokens WHERE token_hash = ?", Integer.class, token);
@@ -179,11 +209,14 @@ public class PasswordResetSteps {
         return tokenRepository.findByTokenHash(PasswordResetToken.hash(resetToken)).orElseThrow();
     }
 
-    private String tokenFromResponse() throws Exception {
-        return objectMapper.readTree(response.getResponse().getContentAsString()).get("token").asText();
+    /** The token as the user receives it: from the notifier, never from the HTTP response. */
+    private String tokenDeliveredToTheUser() {
+        return notifier.lastSentTo(user.getUsername()).orElseThrow(
+                () -> new AssertionError("no reset message was sent to " + user.getUsername())).token();
     }
 
     private void requestReset(Map<String, String> body) throws Exception {
+        previousResponse = response;
         response = mockMvc.perform(post(FORGOT_URL).contentType(APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body))).andReturn();
     }

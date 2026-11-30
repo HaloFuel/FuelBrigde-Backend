@@ -2,6 +2,7 @@ package com.halofuel.fuelbridge.platform.iam.application.internal.commandservice
 
 import com.halofuel.fuelbridge.platform.iam.application.commandservices.PasswordResetCommandService;
 import com.halofuel.fuelbridge.platform.iam.application.internal.outboundservices.hashing.HashingService;
+import com.halofuel.fuelbridge.platform.iam.application.outboundservices.PasswordResetNotifier;
 import com.halofuel.fuelbridge.platform.iam.domain.model.aggregates.PasswordResetToken;
 import com.halofuel.fuelbridge.platform.iam.domain.model.commands.RequestPasswordResetCommand;
 import com.halofuel.fuelbridge.platform.iam.domain.model.commands.ResetPasswordCommand;
@@ -9,7 +10,6 @@ import com.halofuel.fuelbridge.platform.iam.domain.repositories.PasswordResetTok
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.UserRepository;
 import com.halofuel.fuelbridge.platform.shared.application.result.ApplicationError;
 import com.halofuel.fuelbridge.platform.shared.application.result.Result;
-import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,24 +26,27 @@ public class PasswordResetCommandServiceImpl implements PasswordResetCommandServ
     private final UserRepository userRepository;
     private final PasswordResetTokenRepository tokenRepository;
     private final HashingService hashingService;
+    private final PasswordResetNotifier passwordResetNotifier;
 
     public PasswordResetCommandServiceImpl(UserRepository userRepository,
-            PasswordResetTokenRepository tokenRepository, HashingService hashingService) {
+            PasswordResetTokenRepository tokenRepository, HashingService hashingService,
+            PasswordResetNotifier passwordResetNotifier) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.hashingService = hashingService;
+        this.passwordResetNotifier = passwordResetNotifier;
     }
 
     @Override
     @Transactional
-    public Result<ImmutablePair<PasswordResetToken, String>, ApplicationError> handle(
-            RequestPasswordResetCommand command) {
+    public Result<Void, ApplicationError> handle(RequestPasswordResetCommand command) {
         if (command.username() == null || command.username().isBlank()) {
             return Result.failure(ApplicationError.validationError("username", "email or username is required"));
         }
         var user = userRepository.findByUsername(command.username().trim());
         if (user.isEmpty()) {
-            return Result.failure(ApplicationError.notFound("User", command.username().trim()));
+            // Same outcome as for an existing account: nothing tells the caller whether the account exists.
+            return Result.success(null);
         }
         var now = Instant.now();
         tokenRepository.deleteByExpiresAtBefore(now);
@@ -51,7 +54,10 @@ public class PasswordResetCommandServiceImpl implements PasswordResetCommandServ
         tokenRepository.invalidateUnusedByUserId(user.get().getId());
         var rawToken = UUID.randomUUID().toString();
         var saved = tokenRepository.save(PasswordResetToken.issue(user.get().getId(), rawToken, now));
-        return Result.success(ImmutablePair.of(saved, rawToken));
+        // The raw token leaves only through this port. If delivery fails the exception propagates, the request
+        // answers 500 and the transaction rolls back, so no token is left that nobody received.
+        passwordResetNotifier.sendResetToken(user.get().getUsername(), rawToken, saved.getExpiresAt());
+        return Result.success(null);
     }
 
     @Override

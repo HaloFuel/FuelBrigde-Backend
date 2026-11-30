@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.RevokedTokenRepository;
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.UserRepository;
@@ -48,6 +49,13 @@ public class CucumberSpringConfiguration {
         @Bean(destroyMethod = "close")
         public OrderingHttpStub orderingHttpStub() {
             return ORDERING_SERVICE;
+        }
+
+        // Replaces the log-only production adapter, so scenarios see exactly what is handed to the notifier.
+        @Bean
+        @Primary
+        public RecordingPasswordResetNotifier recordingPasswordResetNotifier() {
+            return new RecordingPasswordResetNotifier();
         }
     }
 }

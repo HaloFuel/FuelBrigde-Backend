@@ -12,7 +12,7 @@ import com.halofuel.fuelbridge.platform.iam.application.commandservices.Password
 import com.halofuel.fuelbridge.platform.iam.application.commandservices.RevokedTokenCommandService;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.ForgotPasswordResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.PasswordResetConfirmationResource;
-import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.PasswordResetTokenResource;
+import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.PasswordResetRequestedResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.ResetPasswordResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.RequestPasswordResetCommandFromResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.ResetPasswordCommandFromResourceAssembler;
@@ -146,7 +146,7 @@ public class AuthenticationController {
     @io.swagger.v3.oas.annotations.security.SecurityRequirements
     @Operation(
         summary = "Solicitar recuperación de contraseña",
-        description = "Genera un token de restablecimiento (UUID, válido 1 hora, de un solo uso) para el usuario indicado por email o username (el username es el correo de la cuenta). Solo se guarda su hash. En esta versión el token se devuelve en la respuesta en lugar de enviarse por correo. Una nueva solicitud invalida los tokens anteriores del usuario.",
+        description = "Genera un token de restablecimiento (UUID, válido 1 hora, de un solo uso) para el usuario indicado por email o username (el username es el correo de la cuenta) y se lo entrega por el notificador de recuperación; el token NO viaja en la respuesta. Hoy el notificador es un adaptador temporal que solo registra el token en el log (no envía correo todavía). Solo se guarda el hash. Una nueva solicitud invalida los tokens anteriores. Responde lo mismo exista o no la cuenta, para no revelar qué usuarios están registrados. NOTA DE DISEÑO (desvío respecto a la TS-02 S2): el requisito original pedía responder 404 cuando el correo no existe. Se interpretó distinto a propósito y se responde siempre 200, para no reabrir la enumeración de usuarios que ya se cerró en el inicio de sesión (TS-01 S2: 401 con el mismo cuerpo en ambos casos).",
         security = {},
         requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true, description = "Email o username de la cuenta.",
@@ -154,9 +154,9 @@ public class AuthenticationController {
                 examples = @ExampleObject(name = "principal", value = "{\"email\":\"compras.costasur\"}")))
     )
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Token generado.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = PasswordResetTokenResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"token\":\"3f6b0c52-8d1e-4a7b-9c5e-2b7a1d0f4e66\",\"expiresAt\":\"2026-11-14T22:00:00Z\"}"))),
+        @ApiResponse(responseCode = "200", description = "Solicitud aceptada. Mismo cuerpo exista o no la cuenta; el token se entrega por el notificador, nunca en la respuesta. Desvío deliberado de la TS-02 S2, que pedía 404 para un correo inexistente: aquí también es 200 para no permitir enumerar usuarios (ver TS-01 S2).", content = @Content(mediaType = "application/json", schema = @Schema(implementation = PasswordResetRequestedResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"message\":\"If the account exists, a password reset message has been sent\"}"))),
         @ApiResponse(responseCode = "400", description = "No se indicó email ni username.", content = @Content(mediaType = "application/json")),
-        @ApiResponse(responseCode = "404", description = "El usuario no existe.", content = @Content(mediaType = "application/json"))
+        @ApiResponse(responseCode = "500", description = "No se pudo entregar el mensaje de recuperación (por ejemplo, falla del servicio de correo). Cuerpo genérico: no incluye el detalle del error, que se registra en el log del servidor. No queda ningún token guardado.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Error inesperado", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"Unexpected error in global-exception-handler\",\"details\":\"An unexpected error occurred\"}")))
     })
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordResource resource) {
@@ -164,7 +164,7 @@ public class AuthenticationController {
         var result = passwordResetCommandService.handle(command);
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
-                pair -> new PasswordResetTokenResource(pair.getRight(), pair.getLeft().getExpiresAt()),
+                ignored -> new PasswordResetRequestedResource("If the account exists, a password reset message has been sent"),
                 HttpStatus.OK);
     }
 

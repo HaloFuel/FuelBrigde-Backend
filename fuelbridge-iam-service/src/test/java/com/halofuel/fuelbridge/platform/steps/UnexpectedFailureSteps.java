@@ -46,10 +46,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 public class UnexpectedFailureSteps {
 
     private static final String SIGN_IN_URL = "/api/v1/authentication/sign-in";
+    private static final String FORGOT_URL = "/api/v1/authentication/forgot-password";
     private static final String SIGN_OUT_URL = "/api/v1/authentication/sign-out";
     private static final AtomicLong NEXT_SUFFIX = new AtomicLong(1);
 
     // What the real error says. None of it may reach the client.
+    private static final String MAIL_DETAIL = "SMTP connection to smtp.interno:587 refused; mailer credentials rejected";
     private static final String INTERNAL_DETAIL = "JDBC connection to jdbc:mysql://db.interno:3306/fuelbridge_platform "
             + "refused; Hibernate could not open Session; SQL [select u1_0.id from users u1_0 where u1_0.username=?]";
 
@@ -69,9 +71,17 @@ public class UnexpectedFailureSteps {
     @Autowired
     private BearerTokenService tokenService;
 
+    @Autowired
+    private RecordingPasswordResetNotifier notifier;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    private DataAccessResourceFailureException injected;
+    private RuntimeException injected;
+    private String internalDetail;
+    private User resetUser;
     private ListAppender<ILoggingEvent> logCapture;
     private String bearerToken;
     private MvcResult response;
@@ -79,6 +89,7 @@ public class UnexpectedFailureSteps {
     @Given("the user store will fail unexpectedly when looking up {string}")
     public void theUserStoreWillFailWhenLookingUp(String username) {
         injected = newFailure();
+        internalDetail = INTERNAL_DETAIL;
         captureLogs();
         Mockito.doThrow(injected).when(userRepository).findByUsername(username);
     }
@@ -89,9 +100,33 @@ public class UnexpectedFailureSteps {
                 hashingService.encode("Logout!Clave2026")));
         bearerToken = tokenService.generateToken(user.getUsername());
         injected = newFailure();
+        internalDetail = INTERNAL_DETAIL;
         captureLogs();
         // Only the save fails: the Bearer filter reads the revocation list and must still let the request in.
         Mockito.doThrow(injected).when(revokedTokenRepository).save(ArgumentMatchers.any());
+    }
+
+    @Given("a user whose password reset message cannot be delivered")
+    public void aUserWhosePasswordResetMessageCannotBeDelivered() {
+        resetUser = userRepository.save(new User("reset.falla." + NEXT_SUFFIX.getAndIncrement() + "@empresa.example",
+                hashingService.encode("Reset!Clave2026")));
+        internalDetail = MAIL_DETAIL;
+        injected = new IllegalStateException(MAIL_DETAIL);
+        captureLogs();
+        notifier.failWith(injected);
+    }
+
+    @When("the user attempts to request a password reset")
+    public void theUserAttemptsToRequestAPasswordReset() throws Exception {
+        response = mockMvc.perform(post(FORGOT_URL).contentType(APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("username", resetUser.getUsername())))).andReturn();
+    }
+
+    @Then("no reset token should remain stored for that user")
+    public void noResetTokenShouldRemainStored() {
+        var rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = ?", Integer.class, resetUser.getId());
+        assertEquals(0, rows, "a token nobody received must not be left usable");
     }
 
     @When("the developer attempts to sign in as {string} with password {string}")
@@ -120,7 +155,7 @@ public class UnexpectedFailureSteps {
         assertEquals("An unexpected error occurred", body.get("details").asText(), raw);
         var lower = raw.toLowerCase(Locale.ROOT);
         for (var forbidden : List.of(
-                INTERNAL_DETAIL, "db.interno", "refused",
+                internalDetail, "db.interno", "smtp.interno", "refused", "smtp",
                 injected.getClass().getName(), injected.getClass().getSimpleName(),
                 "sql", "jdbc", "hibernate", "mysql", "select ")) {
             assertFalse(lower.contains(forbidden.toLowerCase(Locale.ROOT)),
@@ -141,6 +176,7 @@ public class UnexpectedFailureSteps {
     @After
     public void restoreRepositories() {
         Mockito.reset(userRepository, revokedTokenRepository);
+        notifier.reset();
         if (logCapture != null) {
             ((Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME)).detachAppender(logCapture);
             logCapture.stop();
