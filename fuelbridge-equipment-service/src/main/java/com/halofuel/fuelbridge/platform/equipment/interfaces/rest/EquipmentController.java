@@ -252,7 +252,7 @@ public class EquipmentController {
 
     @Operation(
         summary = "Eliminar equipo",
-        description = "Elimina el equipo identificado. Los pedidos que lo referencian conservan su equipmentId como dato histórico.",
+        description = "Elimina el equipo identificado. Antes de eliminarlo consulta a Ordering los pedidos de la empresa: si algún pedido no cerrado (distinto de PAID, DELIVERED o CANCELLED) referencia el equipo, responde 409. Los pedidos cerrados conservan su equipmentId como dato histórico.",
         security = { @SecurityRequirement(name = "bearerAuth") },
         parameters = {
             @Parameter(name = "equipmentId", in = ParameterIn.PATH, required = true, description = "Identificador del equipo.", example = "305")
@@ -261,7 +261,9 @@ public class EquipmentController {
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Equipo eliminado; sin cuerpo de respuesta.", content = @Content),
         @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado: 401 sin cuerpo de respuesta.", content = @Content),
-        @ApiResponse(responseCode = "404", description = "No existe el equipo indicado.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "equipoNoEncontrado", description = "Estructura ErrorResource (code, message, details).", value = "{\"code\":\"EQUIPMENT_NOT_FOUND\",\"message\":\"Equipment not found: 305\",\"details\":null}")))
+        @ApiResponse(responseCode = "404", description = "No existe el equipo indicado.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "equipoNoEncontrado", description = "Estructura ErrorResource (code, message, details).", value = "{\"code\":\"EQUIPMENT_NOT_FOUND\",\"message\":\"Equipment not found: 305\",\"details\":null}"))),
+        @ApiResponse(responseCode = "409", description = "El equipo tiene pedidos activos en Ordering y no puede eliminarse.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "equipoConPedidosActivos", description = "Estructura ErrorResource (code, message, details).", value = "{\"code\":\"EQUIPMENT_CONFLICT\",\"message\":\"Conflict with Equipment\",\"details\":\"Equipment 305 has active fuel orders and cannot be deleted\"}"))),
+        @ApiResponse(responseCode = "502", description = "No se pudo consultar a Ordering para verificar los pedidos del equipo; el equipo no se elimina.", content = @Content)
     })
     @DeleteMapping("/{equipmentId}")
     public ResponseEntity<?> deleteEquipment(@PathVariable Long equipmentId) {
