@@ -45,11 +45,11 @@ public class UserCommandServiceImpl implements UserCommandService {
     public Result<ImmutablePair<User, String>, ApplicationError> handle(SignInCommand command) {
         var user = userRepository.findByUsername(command.username());
         if (user.isEmpty()) {
-            return Result.failure(ApplicationError.notFound("User", command.username()));
+            return Result.failure(UserCommandService.invalidCredentials());
         }
         // Verify against the stored hash; hashing the input again would produce a new salt.
         if (!hashingService.matches(command.password(), user.get().getPassword())) {
-            return Result.failure(ApplicationError.validationError("credentials", "Invalid username or password"));
+            return Result.failure(UserCommandService.invalidCredentials());
         }
         // Issue a token only after credential verification succeeds.
         var token = tokenService.generateToken(user.get().getUsername());

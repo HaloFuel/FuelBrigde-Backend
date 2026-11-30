@@ -53,6 +53,7 @@ public class UserSignInSteps {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private MvcResult response;
+    private MvcResult previousResponse;
 
     @Given("an account for {string} with password {string}")
     public void anAccountForWithPassword(String username, String password) {
@@ -61,6 +62,7 @@ public class UserSignInSteps {
 
     @When("the developer signs in as {string} with password {string}")
     public void theDeveloperSignsIn(String username, String password) throws Exception {
+        previousResponse = response;
         response = mockMvc.perform(post(SIGN_IN_URL)
                 .contentType(APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of("username", username, "password", password))))
@@ -71,6 +73,29 @@ public class UserSignInSteps {
     public void theSignInResponseStatusCodeShouldBe(int expectedStatus) {
         assertNotNull(response);
         assertEquals(expectedStatus, response.getResponse().getStatus());
+    }
+
+    @Then("both sign-in responses should have status {int}")
+    public void bothSignInResponsesShouldHaveStatus(int expectedStatus) {
+        assertNotNull(previousResponse, "two sign-in attempts are needed");
+        assertEquals(expectedStatus, previousResponse.getResponse().getStatus());
+        assertEquals(expectedStatus, response.getResponse().getStatus());
+    }
+
+    @Then("both sign-in responses should be identical in content type and body")
+    public void bothSignInResponsesShouldBeIdentical() throws Exception {
+        assertNotNull(previousResponse, "two sign-in attempts are needed");
+        assertEquals(previousResponse.getResponse().getContentType(), response.getResponse().getContentType());
+        assertEquals(previousResponse.getResponse().getContentAsString(), response.getResponse().getContentAsString());
+        assertFalse(response.getResponse().getContentAsString().isBlank());
+    }
+
+    @Then("the sign-in error should be the generic {string} that names neither account")
+    public void theSignInErrorShouldBeGeneric(String code) throws Exception {
+        var raw = response.getResponse().getContentAsString();
+        assertEquals(code, body().get("code").asText(), raw);
+        assertFalse(raw.contains("login.invalido.ts01") || raw.contains("nadie.registrado.ts01"), raw);
+        assertFalse(raw.toUpperCase().contains("NOT_FOUND"), raw);
     }
 
     @Then("the sign-in response should identify the account {string} and not expose any password")

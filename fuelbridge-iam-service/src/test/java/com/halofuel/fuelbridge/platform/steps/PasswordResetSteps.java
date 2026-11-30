@@ -162,7 +162,7 @@ public class PasswordResetSteps {
 
     @Then("the user cannot sign in with {string}")
     public void theUserCannotSignInWith(String password) throws Exception {
-        assertEquals(400, signIn(password).getResponse().getStatus());
+        assertEquals(401, signIn(password).getResponse().getStatus());
     }
 
     @Then("the reset token should be marked as used")
