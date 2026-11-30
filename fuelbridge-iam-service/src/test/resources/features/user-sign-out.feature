@@ -32,3 +32,13 @@ Feature: Sign Out with Token Revocation
     And another registered user with a valid token
     When the user signs out with that token
     Then the other user's token is still accepted by a protected endpoint
+
+  # TS-03 · Scenario 3: Falla del servidor
+  # The failure is injected at RevokedTokenRepository.save, after the token passed authentication and validation:
+  # the 401 paths (missing, revoked or invalid token) are already covered above, so this one is the store failing.
+  Scenario: An unexpected failure while signing out returns 500 without revealing the real error
+    Given a signed-in user whose revocation cannot be stored
+    When the user attempts to sign out
+    Then the unexpected-failure response status code should be 500
+    And the unexpected-failure response should be generic and hide the real error
+    And the real error should have been logged

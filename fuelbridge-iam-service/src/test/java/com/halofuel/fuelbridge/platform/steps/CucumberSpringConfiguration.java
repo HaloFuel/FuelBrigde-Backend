@@ -9,6 +9,9 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import com.halofuel.fuelbridge.platform.iam.domain.repositories.RevokedTokenRepository;
+import com.halofuel.fuelbridge.platform.iam.domain.repositories.UserRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -25,6 +28,14 @@ import org.springframework.test.context.DynamicPropertySource;
 public class CucumberSpringConfiguration {
 
     private static final OrderingHttpStub ORDERING_SERVICE = new OrderingHttpStub();
+
+    // Spies that call the real repositories. They only fail where unexpected-failures steps arm them, so the
+    // other scenarios are unaffected (UnexpectedFailureSteps resets them after each scenario).
+    @MockitoSpyBean
+    UserRepository userRepositorySpy;
+
+    @MockitoSpyBean
+    RevokedTokenRepository revokedTokenRepositorySpy;
 
     @DynamicPropertySource
     static void orderingServiceProperties(DynamicPropertyRegistry registry) {
