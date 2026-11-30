@@ -61,6 +61,24 @@ public class UserSignUpSteps {
         signUp(username, password, companyId);
     }
 
+    @When("a client signs up with username {string}, password {string} and role {string}")
+    public void aClientSignsUpWithRole(String username, String password, String role) throws Exception {
+        var payload = new HashMap<String, Object>();
+        payload.put("username", username);
+        payload.put("password", password);
+        payload.put("roles", List.of(role));
+        response = mockMvc.perform(post("/api/v1/authentication/sign-up")
+                .contentType(APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(payload))).andReturn();
+    }
+
+    @When("a client signs up with an empty body")
+    public void aClientSignsUpWithAnEmptyBody() throws Exception {
+        response = mockMvc.perform(post("/api/v1/authentication/sign-up")
+                .contentType(APPLICATION_JSON)
+                .content("{}")).andReturn();
+    }
+
     @Then("the sign-up response status code should be {int}")
     public void theSignUpResponseStatusCodeShouldBe(int expectedStatus) {
         assertNotNull(response);
@@ -88,6 +106,16 @@ public class UserSignUpSteps {
         var stored = userRepository.findByUsername(username).orElseThrow();
         assertTrue(hashingService.matches(password, stored.getPassword()), "the original password must be kept");
         assertEquals(null, stored.getCompanyId(), "the rejected request must not link the account to a company");
+    }
+
+    @Then("the sign-up response should not reveal how roles are implemented")
+    public void theSignUpResponseShouldNotRevealRoleInternals() throws Exception {
+        var raw = response.getResponse().getContentAsString();
+        for (var forbidden : List.of("No enum constant", "enum", "com.halofuel", "valueobjects", "Roles.", "valueOf",
+                "IllegalArgumentException")) {
+            assertFalse(raw.toLowerCase().contains(forbidden.toLowerCase()),
+                    "the response must not contain '" + forbidden + "': " + raw);
+        }
     }
 
     @Then("the sign-up response should show the username {string} and company {long}")
