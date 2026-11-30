@@ -17,7 +17,9 @@ import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.UpdateUser
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.UserProfileResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.UpdateUserProfileCommandFromResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.UserProfileResourceFromEntityAssembler;
+import com.halofuel.fuelbridge.platform.shared.application.result.ApplicationError;
 import com.halofuel.fuelbridge.platform.shared.interfaces.rest.resources.ErrorResource;
+import com.halofuel.fuelbridge.platform.shared.interfaces.rest.transform.ErrorResponseAssembler;
 import com.halofuel.fuelbridge.platform.shared.interfaces.rest.transform.ResponseEntityAssembler;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -82,15 +84,17 @@ public class UsersController {
         @ApiResponse(responseCode = "400", description = "Solicitud inválida: revisar identificadores, campos o valores indicados en el cuerpo o los parámetros.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Solicitud inválida para consultar usuario", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"VALIDATION_ERROR\",\"message\":\"Solicitud inválida para consultar usuario\",\"details\":\"El parámetro userId=abc no es un identificador numérico válido de usuario.\"}"))),
         @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado: 401 sin cuerpo de respuesta; el despacho a /error vuelve a pasar por la seguridad actual.", content = @Content),
         @ApiResponse(responseCode = "403", description = "Origen CORS rechazado: devuelve el texto literal Invalid CORS request sin cabecera Content-Type. Un rechazo de autorización de Spring Security puede no incluir cuerpo.", content = @Content(mediaType = "*/*", schema = @Schema(type = "string"), examples = @ExampleObject(name = "corsRechazado", description = "Texto literal devuelto por el procesador CORS; la respuesta no incluye Content-Type.", value = "Invalid CORS request"))),
-        @ApiResponse(responseCode = "404", description = "Recurso no encontrado: sin cuerpo de respuesta.", content = @Content),
+        @ApiResponse(responseCode = "404", description = "El usuario no existe.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Usuario no encontrado", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"USER_NOT_FOUND\",\"message\":\"User not found: 999999\"}"))),
         @ApiResponse(responseCode = "500", description = "Error al procesar la solicitud o acceder a la persistencia; puede incluir una transición de estado no permitida.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "No se pudo completar la operación: consultar usuario", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: consultar usuario\",\"details\":\"Ocurrió un error al procesar los datos de usuario en FuelBridge.\"}")))
     })
     @GetMapping("/{userId}")
-    public ResponseEntity<UserResource> getUserById(@PathVariable Long userId) {
+    public ResponseEntity<?> getUserById(@PathVariable Long userId) {
         var result = userQueryService.handle(new GetUserByIdQuery(userId));
-        return result.map(user -> new ResponseEntity<>(
+        // TS-07: an unknown id answers 404 with the standard error body naming the missing user.
+        return result.<ResponseEntity<?>>map(user -> new ResponseEntity<>(
                         UserResourceFromEntityAssembler.toResourceFromEntity(user), HttpStatus.OK))
-                .orElse(new ResponseEntity<>(HttpStatus.NOT_FOUND));
+                .orElseGet(() -> ErrorResponseAssembler.toErrorResponseFromApplicationError(
+                        ApplicationError.notFound("User", String.valueOf(userId))));
     }
 
     @Operation(

@@ -33,6 +33,8 @@ declare -A APP_SERVICE_PORTS=(
   [inventory]=8085
   [payment]=8086
   [fulfillment]=8087
+  [ordering]=8088
+  [iam]=8089
 )
 
 wait_for_mysql_healthy() {
@@ -85,7 +87,7 @@ for name in "${!APP_SERVICE_PORTS[@]}"; do
   wait_for_app_ready "$name" "${APP_SERVICE_PORTS[$name]}"
 done
 
-echo "==> All 9 containers are up and responding"
+echo "==> All $(( ${#APP_SERVICE_PORTS[@]} + 1 )) containers (mysql + ${#APP_SERVICE_PORTS[@]} services) are up and responding"
 
 if ! command -v newman >/dev/null 2>&1; then
   echo "==> newman not found, installing globally"

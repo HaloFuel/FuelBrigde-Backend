@@ -23,6 +23,7 @@ on:
           - payment
           - fulfillment
           - ordering
+          - iam
 
       app_name:
         description: "Nombre real del Azure Container App"
@@ -93,7 +94,7 @@ jobs:
           set -euo pipefail
 
           case "$SERVICE" in
-            platform|catalog|notification|reporting|equipment|inventory|payment|fulfillment|ordering)
+            platform|catalog|notification|reporting|equipment|inventory|payment|fulfillment|ordering|iam)
               ;;
             *)
               echo "Invalid service"
