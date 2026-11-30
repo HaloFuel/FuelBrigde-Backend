@@ -29,6 +29,7 @@ public class EquipmentFuelReceiptSteps {
 
     private String jwt;
     private Long equipmentId;
+    private Long companyId;
     private HttpStatusCode lastStatus;
 
     @Given("the buyer is authenticated")
@@ -57,6 +58,36 @@ public class EquipmentFuelReceiptSteps {
                 .retrieve().toEntity(Map.class);
         assertEquals(201, response.getStatusCode().value());
         this.equipmentId = ((Number) response.getBody().get("id")).longValue();
+        this.companyId = (long) companyId;
+    }
+
+    // ---------- TS-25 Scenario 3: fuel orders that reference the equipment (T10.06) ----------
+
+    @Given("that equipment has a fuel order with status {string}")
+    public void thatEquipmentHasAFuelOrderWithStatus(String status) {
+        FuelOrdersStub.addOrder(companyId, equipmentId, status);
+    }
+
+    @Given("the company has a fuel order with status {string} for another equipment")
+    public void theCompanyHasAFuelOrderForAnotherEquipment(String status) {
+        FuelOrdersStub.addOrder(companyId, equipmentId + 1000, status);
+    }
+
+    @Given("the Ordering service is unavailable")
+    public void theOrderingServiceIsUnavailable() {
+        FuelOrdersStub.setAvailable(false);
+    }
+
+    @Then("the equipment should still exist")
+    public void theEquipmentShouldStillExist() {
+        var response = client().get().uri("/api/v1/equipment/{id}", equipmentId)
+                .retrieve().toBodilessEntity();
+        assertEquals(200, response.getStatusCode().value());
+    }
+
+    @Then("Ordering should have received the buyer token")
+    public void orderingShouldHaveReceivedTheBuyerToken() {
+        assertEquals("Bearer " + jwt, FuelOrdersStub.lastAuthorization());
     }
 
     @When("{int} liters are received for the equipment")

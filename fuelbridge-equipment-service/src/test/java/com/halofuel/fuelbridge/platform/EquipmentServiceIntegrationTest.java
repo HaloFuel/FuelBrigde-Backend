@@ -45,6 +45,16 @@ class EquipmentServiceIntegrationTest {
                 exchange.sendResponseHeaders(path.endsWith("/99") ? 404 : 200, -1);
                 exchange.close();
             });
+            // Ordering: the companies used here have no fuel orders, so equipment can be deleted (TS-25).
+            server.createContext("/api/v1/fuel-orders/company/", exchange -> {
+                var body = "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                try (var output = exchange.getResponseBody()) {
+                    output.write(body);
+                }
+                exchange.close();
+            });
             server.start();
             return server;
         } catch (IOException ex) {

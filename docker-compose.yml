@@ -211,11 +211,15 @@ services:
 
       # Conexion REST con el servicio IAM
       FUELBRIDGE_API_URL: http://iam:8080
+      # Conexion REST con Ordering: pedidos activos que impiden eliminar un equipo (TS-25)
+      ORDERING_SERVICE_URL: http://ordering:8080
 
     depends_on:
       mysql:
         condition: service_healthy
       iam:
+        condition: service_started
+      ordering:
         condition: service_started
 
 
