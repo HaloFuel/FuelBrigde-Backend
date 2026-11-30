@@ -38,8 +38,8 @@ SELECT
     total_price
 FROM fuelbridge_platform.fuel_orders;
 
--- Confirmar la transaccion.
-COMMIT;
+-- No confirmar hasta verificar las cantidades.
+-- Mantener la transaccion abierta para validacion manual.
 
 -- 3. Comparar las cantidades.
 SELECT
@@ -55,3 +55,9 @@ SELECT
 -- 4. Verificar que el outbox siga vacio.
 SELECT COUNT(*) AS eventos_outbox
 FROM fuelbridge_ordering.outbox_events;
+
+-- IMPORTANTE:
+-- Ejecutar este script en una sesion interactiva de MySQL.
+-- Solo si hay datos historicos y las cantidades coinciden,
+-- ejecutar manualmente COMMIT en la misma sesion.
+-- Si las cantidades no coinciden, ejecutar ROLLBACK.
