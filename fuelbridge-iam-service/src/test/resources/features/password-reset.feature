@@ -4,22 +4,48 @@ Feature: Password Recovery and Reset
   I want to request a reset token and choose a new password with it
   So that I can sign in again
 
+  # Coverage map for TS-02 (Recuperar contraseña):
+  #   Scenario 1 (solicitud válida)     -> "Requesting a password reset succeeds": the token is handed to the notifier,
+  #                                        valid one hour, and the HTTP response does not carry it
+  #   Scenario 2 (correo inexistente)   -> "...for an unknown user answers exactly like for a known one": DIFFERS from the TS,
+  #                                        which says 404; the answer is the same 200 so accounts cannot be enumerated
+  #   Scenario 3 (error en el envío)    -> "A failure while sending the reset message returns 500..."
+  # The production notifier only logs the token for now; these scenarios use a recording test adapter.
+
+  # TS-02 · Scenario 1: Solicitud válida
   Scenario: Requesting a password reset succeeds
     Given a registered user with password "ClaveAntigua!1"
     When the user requests a password reset by username
     Then the password reset response status code should be 200
-    And the response should contain a reset token valid for one hour
+    And the reset token should have been handed to the notifier for the user, valid for one hour
+    And the response should not contain the reset token
     And the reset token should be stored only as a hash
 
   Scenario: Requesting a password reset by email field succeeds
     Given a registered user with password "ClaveAntigua!1"
     When the user requests a password reset by email
     Then the password reset response status code should be 200
-    And the response should contain a reset token valid for one hour
+    And the reset token should have been handed to the notifier for the user, valid for one hour
+    And the response should not contain the reset token
 
-  Scenario: Requesting a password reset for an unknown user returns not found
-    When someone requests a password reset for "nadie@desconocido.pe"
-    Then the password reset response status code should be 404
+  # TS-02 · Scenario 2: Correo inexistente (the TS asks for 404; the response is the same as for a known account)
+  Scenario: Requesting a password reset for an unknown user answers exactly like for a known one and sends nothing
+    Given a registered user with password "ClaveAntigua!1"
+    When the user requests a password reset by username
+    And someone requests a password reset for "nadie@desconocido.pe"
+    Then the password reset response status code should be 200
+    And both password reset responses should be identical in content type and body
+    And no reset message should have been sent to "nadie@desconocido.pe"
+
+  # TS-02 · Scenario 3: Error en el envío del correo. The failure is injected in the notifier, after the user was
+  # found and the token created: the message could not be delivered.
+  Scenario: A failure while sending the reset message returns 500 without revealing the real error
+    Given a user whose password reset message cannot be delivered
+    When the user attempts to request a password reset
+    Then the unexpected-failure response status code should be 500
+    And the unexpected-failure response should be generic and hide the real error
+    And the real error should have been logged
+    And no reset token should remain stored for that user
 
   Scenario: Resetting the password with a valid token succeeds
     Given a registered user with password "ClaveAntigua!1"

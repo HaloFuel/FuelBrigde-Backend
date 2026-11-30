@@ -8,6 +8,7 @@ import com.halofuel.fuelbridge.platform.iam.domain.model.commands.ResetPasswordC
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.PasswordResetTokenRepository;
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.UserRepository;
 import com.halofuel.fuelbridge.platform.shared.application.result.Result;
+import com.halofuel.fuelbridge.platform.iam.application.outboundservices.PasswordResetNotifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -16,6 +17,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -33,6 +35,7 @@ class PasswordResetCommandServiceImplTest {
     private UserRepository userRepository;
     private PasswordResetTokenRepository tokenRepository;
     private HashingService hashingService;
+    private PasswordResetNotifier notifier;
     private PasswordResetCommandServiceImpl service;
     private User user;
 
@@ -41,7 +44,8 @@ class PasswordResetCommandServiceImplTest {
         userRepository = mock(UserRepository.class);
         tokenRepository = mock(PasswordResetTokenRepository.class);
         hashingService = mock(HashingService.class);
-        service = new PasswordResetCommandServiceImpl(userRepository, tokenRepository, hashingService);
+        notifier = mock(PasswordResetNotifier.class);
+        service = new PasswordResetCommandServiceImpl(userRepository, tokenRepository, hashingService, notifier);
         user = new User("ana@empresa.pe", "old-hash");
         user.setId(5L);
         when(userRepository.findByUsername("ana@empresa.pe")).thenReturn(Optional.of(user));
@@ -58,27 +62,48 @@ class PasswordResetCommandServiceImplTest {
     }
 
     @Test
-    void requestingAResetStoresOnlyTheHashAndReturnsTheRawUuid() {
+    void requestingAResetStoresOnlyTheHashAndHandsTheRawTokenToTheNotifier() {
         var result = service.handle(new RequestPasswordResetCommand(" ana@empresa.pe "));
 
         assertThat(result.isSuccess()).isTrue();
-        var pair = ((Result.Success<org.apache.commons.lang3.tuple.ImmutablePair<PasswordResetToken, String>, ?>) result).value();
-        var raw = pair.getRight();
-        assertThat(java.util.UUID.fromString(raw)).isNotNull();
-        var captor = ArgumentCaptor.forClass(PasswordResetToken.class);
-        verify(tokenRepository).save(captor.capture());
-        assertThat(captor.getValue().getTokenHash()).isEqualTo(PasswordResetToken.hash(raw)).isNotEqualTo(raw);
-        assertThat(captor.getValue().getUserId()).isEqualTo(5L);
+        var saved = ArgumentCaptor.forClass(PasswordResetToken.class);
+        verify(tokenRepository).save(saved.capture());
+        var raw = ArgumentCaptor.forClass(String.class);
+        var expiresAt = ArgumentCaptor.forClass(java.time.Instant.class);
+        verify(notifier).sendResetToken(org.mockito.ArgumentMatchers.eq("ana@empresa.pe"), raw.capture(), expiresAt.capture());
+        assertThat(java.util.UUID.fromString(raw.getValue())).isNotNull();
+        assertThat(saved.getValue().getTokenHash()).isEqualTo(PasswordResetToken.hash(raw.getValue())).isNotEqualTo(raw.getValue());
+        assertThat(saved.getValue().getUserId()).isEqualTo(5L);
+        assertThat(expiresAt.getValue()).isEqualTo(saved.getValue().getExpiresAt());
         verify(tokenRepository).invalidateUnusedByUserId(5L);
     }
 
     @Test
-    void requestingAResetForUnknownOrBlankUserFails() {
+    void anUnknownUserGetsTheSameSuccessAndNothingIsStoredOrSent() {
         when(userRepository.findByUsername("nadie")).thenReturn(Optional.empty());
 
-        assertThat(service.handle(new RequestPasswordResetCommand("nadie")).isFailure()).isTrue();
+        var unknown = service.handle(new RequestPasswordResetCommand("nadie"));
+        var known = service.handle(new RequestPasswordResetCommand("ana@empresa.pe"));
+
+        assertThat(unknown.isSuccess()).isTrue();
+        assertThat(unknown).isEqualTo(known);
+        verify(tokenRepository, org.mockito.Mockito.times(1)).save(any());
+        verify(notifier, org.mockito.Mockito.times(1)).sendResetToken(any(), any(), any());
+    }
+
+    @Test
+    void aBlankUserFailsValidationWithoutStoringOrSendingAnything() {
         assertThat(service.handle(new RequestPasswordResetCommand("  ")).isFailure()).isTrue();
         verify(tokenRepository, never()).save(any());
+        verify(notifier, never()).sendResetToken(any(), any(), any());
+    }
+
+    @Test
+    void aFailingNotifierPropagatesSoTheRequestFailsAndTheTransactionRollsBack() {
+        var failure = new IllegalStateException("smtp down");
+        org.mockito.Mockito.doThrow(failure).when(notifier).sendResetToken(any(), any(), any());
+
+        assertThatThrownBy(() -> service.handle(new RequestPasswordResetCommand("ana@empresa.pe"))).isSameAs(failure);
     }
 
     @Test

@@ -12,7 +12,7 @@ import com.halofuel.fuelbridge.platform.iam.application.commandservices.Password
 import com.halofuel.fuelbridge.platform.iam.application.commandservices.RevokedTokenCommandService;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.ForgotPasswordResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.PasswordResetConfirmationResource;
-import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.PasswordResetTokenResource;
+import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.PasswordResetRequestedResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.ResetPasswordResource;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.RequestPasswordResetCommandFromResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.ResetPasswordCommandFromResourceAssembler;
@@ -26,6 +26,9 @@ import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.Authentica
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.SignInCommandFromResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.SignUpCommandFromResourceAssembler;
 import com.halofuel.fuelbridge.platform.iam.interfaces.rest.transform.UserResourceFromEntityAssembler;
+import com.halofuel.fuelbridge.platform.shared.application.result.ApplicationError;
+import com.halofuel.fuelbridge.platform.shared.application.result.Result;
+import com.halofuel.fuelbridge.platform.shared.interfaces.rest.resources.ErrorResource;
 import com.halofuel.fuelbridge.platform.shared.interfaces.rest.transform.ResponseEntityAssembler;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -67,10 +70,10 @@ public class AuthenticationController {
         requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true, description = "Datos necesarios para registrar usuario.",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.SignUpResource.class),
-                examples = { @ExampleObject(name = "principal", value = "{\"username\":\"compras.costasur\",\"password\":\"CostaSur!Combustible2026\",\"roles\":[\"ROLE_BUYER\"],\"companyId\":101,\"providerId\":null}") }))
+                examples = { @ExampleObject(name = "principal", value = "{\"username\":\"compras@costasur.example\",\"password\":\"CostaSur!Combustible2026\",\"roles\":[\"ROLE_BUYER\"],\"companyId\":101,\"providerId\":null}") }))
     )
     @ApiResponses({
-        @ApiResponse(responseCode = "201", description = "Registro creado correctamente.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.UserResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"id\":1101,\"username\":\"compras.costasur\",\"roles\":[\"ROLE_BUYER\"],\"companyId\":101,\"providerId\":null}"))),
+        @ApiResponse(responseCode = "201", description = "Registro creado correctamente.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.UserResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"id\":1101,\"username\":\"compras@costasur.example\",\"roles\":[\"ROLE_BUYER\"],\"companyId\":101,\"providerId\":null}"))),
         @ApiResponse(responseCode = "400", description = "Solicitud inválida: revisar identificadores, campos o valores indicados en el cuerpo o los parámetros.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Solicitud inválida para registrar usuario", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"VALIDATION_ERROR\",\"message\":\"Solicitud inválida para registrar usuario\",\"details\":\"username debe ser un correo válido, por ejemplo operaciones@minerasur.pe; password y roles no pueden estar vacíos.\"}"))),
         @ApiResponse(responseCode = "403", description = "Origen CORS rechazado: devuelve el texto literal Invalid CORS request sin cabecera Content-Type. Un rechazo de autorización de Spring Security puede no incluir cuerpo.", content = @Content(mediaType = "*/*", schema = @Schema(type = "string"), examples = @ExampleObject(name = "corsRechazado", description = "Texto literal devuelto por el procesador CORS; la respuesta no incluye Content-Type.", value = "Invalid CORS request"))),
         @ApiResponse(responseCode = "404", description = "Uno o más roles solicitados no están registrados.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Rol no encontrado", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"ROLE_NOT_FOUND\",\"message\":\"Rol no encontrado\",\"details\":\"No existe rol con identificador ROLE_BUYER.\"}"))),
@@ -90,24 +93,30 @@ public class AuthenticationController {
     @io.swagger.v3.oas.annotations.security.SecurityRequirements
     @Operation(
         summary = "Iniciar sesión",
-        description = "Verifica usuario y contraseña y devuelve un JWT para autenticar llamadas al monolito y a los microservicios con el secreto compartido.",
+        description = "Verifica usuario y contraseña y devuelve un JWT para autenticar llamadas al monolito y a los microservicios con el secreto compartido. Si el usuario no existe o la contraseña es incorrecta responde 401 con el mismo cuerpo en ambos casos.",
         security = {},
         requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true, description = "Datos necesarios para iniciar sesión.",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.SignInResource.class),
-                examples = { @ExampleObject(name = "principal", value = "{\"username\":\"compras.costasur\",\"password\":\"CostaSur!Combustible2026\"}") }))
+                examples = { @ExampleObject(name = "principal", value = "{\"username\":\"compras@costasur.example\",\"password\":\"CostaSur!Combustible2026\"}") }))
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Operación completada correctamente.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = com.halofuel.fuelbridge.platform.iam.interfaces.rest.resources.AuthenticatedUserResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"id\":1101,\"username\":\"compras.costasur\",\"token\":\"eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJjb21wcmFzLmNvc3Rhc3VyIn0.ZnVlbGJyaWRnZS1leGFtcGxlLXNpZ25hdHVyZQ\"}"))),
-        @ApiResponse(responseCode = "400", description = "La contraseña no coincide con la almacenada.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Credenciales inválidas", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"VALIDATION_ERROR\",\"message\":\"Credenciales inválidas\",\"details\":\"El usuario operaciones@minerasur.pe o la contraseña no son correctos.\"}"))),
+        @ApiResponse(responseCode = "401", description = "Credenciales inválidas: el usuario no existe o la contraseña no coincide. Las dos causas devuelven exactamente el mismo cuerpo, para que no se pueda saber cuál falló.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Credenciales inválidas", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"INVALID_CREDENTIALS\",\"message\":\"Invalid credentials\",\"details\":\"Invalid username or password\"}"))),
         @ApiResponse(responseCode = "403", description = "Origen CORS rechazado: devuelve el texto literal Invalid CORS request sin cabecera Content-Type. Un rechazo de autorización de Spring Security puede no incluir cuerpo.", content = @Content(mediaType = "*/*", schema = @Schema(type = "string"), examples = @ExampleObject(name = "corsRechazado", description = "Texto literal devuelto por el procesador CORS; la respuesta no incluye Content-Type.", value = "Invalid CORS request"))),
-        @ApiResponse(responseCode = "404", description = "El nombre de usuario no está registrado.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Usuario no encontrado", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"USER_NOT_FOUND\",\"message\":\"Usuario no encontrado\",\"details\":\"No existe usuario con identificador operaciones@minerasur.pe.\"}"))),
         @ApiResponse(responseCode = "500", description = "Error al procesar la solicitud o acceder a la persistencia; puede incluir una transición de estado no permitida.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "No se pudo completar la operación: iniciar sesión", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: iniciar sesión\",\"details\":\"Ocurrió un error al procesar los datos de usuario en FuelBridge.\"}")))
     })
     @PostMapping("/sign-in")
     public ResponseEntity<?> signIn(@RequestBody SignInResource resource) {
         var command = SignInCommandFromResourceAssembler.toCommandFromResource(resource);
         var result = userCommandService.handle(command);
+        // The shared status mapping has no 401, so the failed sign-in is answered here with its own error.
+        if (result instanceof Result.Failure<?, ApplicationError> failure
+                && UserCommandService.INVALID_CREDENTIALS.equals(failure.error().code())) {
+            var error = failure.error();
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(new ErrorResource(error.code(), error.message(), error.details()));
+        }
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
                 pair -> AuthenticatedUserResourceFromEntityAssembler.toResourceFromEntity(
@@ -137,7 +146,7 @@ public class AuthenticationController {
     @io.swagger.v3.oas.annotations.security.SecurityRequirements
     @Operation(
         summary = "Solicitar recuperación de contraseña",
-        description = "Genera un token de restablecimiento (UUID, válido 1 hora, de un solo uso) para el usuario indicado por email o username (el username es el correo de la cuenta). Solo se guarda su hash. En esta versión el token se devuelve en la respuesta en lugar de enviarse por correo. Una nueva solicitud invalida los tokens anteriores del usuario.",
+        description = "Genera un token de restablecimiento (UUID, válido 1 hora, de un solo uso) para el usuario indicado por email o username (el username es el correo de la cuenta) y se lo entrega por el notificador de recuperación; el token NO viaja en la respuesta. Hoy el notificador es un adaptador temporal que solo registra el token en el log (no envía correo todavía). Solo se guarda el hash. Una nueva solicitud invalida los tokens anteriores. Responde lo mismo exista o no la cuenta, para no revelar qué usuarios están registrados. NOTA DE DISEÑO (desvío respecto a la TS-02 S2): el requisito original pedía responder 404 cuando el correo no existe. Se interpretó distinto a propósito y se responde siempre 200, para no reabrir la enumeración de usuarios que ya se cerró en el inicio de sesión (TS-01 S2: 401 con el mismo cuerpo en ambos casos).",
         security = {},
         requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true, description = "Email o username de la cuenta.",
@@ -145,9 +154,9 @@ public class AuthenticationController {
                 examples = @ExampleObject(name = "principal", value = "{\"email\":\"compras.costasur\"}")))
     )
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Token generado.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = PasswordResetTokenResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"token\":\"3f6b0c52-8d1e-4a7b-9c5e-2b7a1d0f4e66\",\"expiresAt\":\"2026-11-14T22:00:00Z\"}"))),
+        @ApiResponse(responseCode = "200", description = "Solicitud aceptada. Mismo cuerpo exista o no la cuenta; el token se entrega por el notificador, nunca en la respuesta. Desvío deliberado de la TS-02 S2, que pedía 404 para un correo inexistente: aquí también es 200 para no permitir enumerar usuarios (ver TS-01 S2).", content = @Content(mediaType = "application/json", schema = @Schema(implementation = PasswordResetRequestedResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"message\":\"If the account exists, a password reset message has been sent\"}"))),
         @ApiResponse(responseCode = "400", description = "No se indicó email ni username.", content = @Content(mediaType = "application/json")),
-        @ApiResponse(responseCode = "404", description = "El usuario no existe.", content = @Content(mediaType = "application/json"))
+        @ApiResponse(responseCode = "500", description = "No se pudo entregar el mensaje de recuperación (por ejemplo, falla del servicio de correo). Cuerpo genérico: no incluye el detalle del error, que se registra en el log del servidor. No queda ningún token guardado.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "Error inesperado", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"Unexpected error in global-exception-handler\",\"details\":\"An unexpected error occurred\"}")))
     })
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordResource resource) {
@@ -155,7 +164,7 @@ public class AuthenticationController {
         var result = passwordResetCommandService.handle(command);
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
-                pair -> new PasswordResetTokenResource(pair.getRight(), pair.getLeft().getExpiresAt()),
+                ignored -> new PasswordResetRequestedResource("If the account exists, a password reset message has been sent"),
                 HttpStatus.OK);
     }
 

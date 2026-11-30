@@ -2,12 +2,16 @@ package com.halofuel.fuelbridge.platform.steps;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.halofuel.fuelbridge.platform.iam.application.internal.outboundservices.hashing.HashingService;
+import com.halofuel.fuelbridge.platform.iam.domain.model.aggregates.User;
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.UserRepository;
 
+import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -34,9 +38,18 @@ public class UserSignUpSteps {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    @Qualifier("hashingServiceImpl")
+    private HashingService hashingService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private MvcResult response;
+
+    @Given("a user named {string} is already registered with password {string}")
+    public void aUserIsAlreadyRegistered(String username, String password) {
+        userRepository.save(new User(username, hashingService.encode(password)));
+    }
 
     @When("a client signs up with username {string} and password {string}")
     public void aClientSignsUp(String username, String password) throws Exception {
@@ -46,6 +59,24 @@ public class UserSignUpSteps {
     @When("a client signs up with username {string} and password {string} for company {long}")
     public void aClientSignsUpForCompany(String username, String password, Long companyId) throws Exception {
         signUp(username, password, companyId);
+    }
+
+    @When("a client signs up with username {string}, password {string} and role {string}")
+    public void aClientSignsUpWithRole(String username, String password, String role) throws Exception {
+        var payload = new HashMap<String, Object>();
+        payload.put("username", username);
+        payload.put("password", password);
+        payload.put("roles", List.of(role));
+        response = mockMvc.perform(post("/api/v1/authentication/sign-up")
+                .contentType(APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(payload))).andReturn();
+    }
+
+    @When("a client signs up with an empty body")
+    public void aClientSignsUpWithAnEmptyBody() throws Exception {
+        response = mockMvc.perform(post("/api/v1/authentication/sign-up")
+                .contentType(APPLICATION_JSON)
+                .content("{}")).andReturn();
     }
 
     @Then("the sign-up response status code should be {int}")
@@ -61,6 +92,30 @@ public class UserSignUpSteps {
         // ErrorResource carries the field in "message" and the reason in "details".
         assertTrue(body.get("message").asText().contains(field), body.toString());
         assertTrue(body.get("details").asText().contains(text), body.toString());
+    }
+
+    @Then("the sign-up error should be the conflict {string} with details containing {string}")
+    public void theSignUpErrorShouldBeTheConflict(String code, String text) throws Exception {
+        JsonNode body = objectMapper.readTree(response.getResponse().getContentAsString());
+        assertEquals(code, body.get("code").asText());
+        assertTrue(body.get("details").asText().contains(text), body.toString());
+    }
+
+    @Then("the user named {string} still has the password {string} and no company")
+    public void theUserStillHasThePassword(String username, String password) {
+        var stored = userRepository.findByUsername(username).orElseThrow();
+        assertTrue(hashingService.matches(password, stored.getPassword()), "the original password must be kept");
+        assertEquals(null, stored.getCompanyId(), "the rejected request must not link the account to a company");
+    }
+
+    @Then("the sign-up response should not reveal how roles are implemented")
+    public void theSignUpResponseShouldNotRevealRoleInternals() throws Exception {
+        var raw = response.getResponse().getContentAsString();
+        for (var forbidden : List.of("No enum constant", "enum", "com.halofuel", "valueobjects", "Roles.", "valueOf",
+                "IllegalArgumentException")) {
+            assertFalse(raw.toLowerCase().contains(forbidden.toLowerCase()),
+                    "the response must not contain '" + forbidden + "': " + raw);
+        }
     }
 
     @Then("the sign-up response should show the username {string} and company {long}")
