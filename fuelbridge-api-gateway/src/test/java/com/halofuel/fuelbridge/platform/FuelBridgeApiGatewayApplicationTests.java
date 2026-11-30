@@ -12,7 +12,8 @@ import org.springframework.boot.test.context.SpringBootTest;
     "REPORTING_SERVICE_URL=http://localhost:9999",
     "EQUIPMENT_SERVICE_URL=http://localhost:9999",
     "PAYMENT_SERVICE_URL=http://localhost:9999",
-    "FULFILLMENT_SERVICE_URL=http://localhost:9999"
+    "FULFILLMENT_SERVICE_URL=http://localhost:9999",
+    "IAM_SERVICE_URL=http://localhost:9999"
 })
 class FuelBridgeApiGatewayApplicationTests {
 
