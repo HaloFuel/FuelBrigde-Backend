@@ -24,6 +24,7 @@ on:
           - fulfillment
           - ordering
           - iam
+          - gateway
 
 permissions:
   contents: read
@@ -47,8 +48,9 @@ jobs:
            for service in catalog notification reporting equipment inventory payment fulfillment ordering iam; do
             test -f "fuelbridge-${service}-service/Dockerfile"
           done
+          test -f "fuelbridge-api-gateway/Dockerfile"
 
-          echo "All nine Dockerfile paths are valid."
+          echo "Service and Gateway Dockerfile paths are valid."
           echo "No Azure resources were changed."
 
   publish:
@@ -77,6 +79,9 @@ jobs:
           case "$SERVICE" in
             platform)
               FILE="Dockerfile"
+              ;;
+            gateway)
+              FILE="fuelbridge-api-gateway/Dockerfile"
               ;;
              catalog|notification|reporting|equipment|inventory|payment|fulfillment|ordering|iam)
               FILE="fuelbridge-${SERVICE}-service/Dockerfile"

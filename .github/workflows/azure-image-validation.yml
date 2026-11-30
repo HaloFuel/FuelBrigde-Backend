@@ -58,6 +58,9 @@ jobs:
           - service: iam
             dockerfile: ./fuelbridge-iam-service/Dockerfile
 
+          - service: gateway
+            dockerfile: ./fuelbridge-api-gateway/Dockerfile
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
