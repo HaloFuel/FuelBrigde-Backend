@@ -2,12 +2,16 @@ package com.halofuel.fuelbridge.platform.steps;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.halofuel.fuelbridge.platform.iam.application.internal.outboundservices.hashing.HashingService;
+import com.halofuel.fuelbridge.platform.iam.domain.model.aggregates.User;
 import com.halofuel.fuelbridge.platform.iam.domain.repositories.UserRepository;
 
+import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -34,9 +38,18 @@ public class UserSignUpSteps {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    @Qualifier("hashingServiceImpl")
+    private HashingService hashingService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private MvcResult response;
+
+    @Given("a user named {string} is already registered with password {string}")
+    public void aUserIsAlreadyRegistered(String username, String password) {
+        userRepository.save(new User(username, hashingService.encode(password)));
+    }
 
     @When("a client signs up with username {string} and password {string}")
     public void aClientSignsUp(String username, String password) throws Exception {
@@ -61,6 +74,20 @@ public class UserSignUpSteps {
         // ErrorResource carries the field in "message" and the reason in "details".
         assertTrue(body.get("message").asText().contains(field), body.toString());
         assertTrue(body.get("details").asText().contains(text), body.toString());
+    }
+
+    @Then("the sign-up error should be the conflict {string} with details containing {string}")
+    public void theSignUpErrorShouldBeTheConflict(String code, String text) throws Exception {
+        JsonNode body = objectMapper.readTree(response.getResponse().getContentAsString());
+        assertEquals(code, body.get("code").asText());
+        assertTrue(body.get("details").asText().contains(text), body.toString());
+    }
+
+    @Then("the user named {string} still has the password {string} and no company")
+    public void theUserStillHasThePassword(String username, String password) {
+        var stored = userRepository.findByUsername(username).orElseThrow();
+        assertTrue(hashingService.matches(password, stored.getPassword()), "the original password must be kept");
+        assertEquals(null, stored.getCompanyId(), "the rejected request must not link the account to a company");
     }
 
     @Then("the sign-up response should show the username {string} and company {long}")

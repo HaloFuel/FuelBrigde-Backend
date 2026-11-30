@@ -4,8 +4,11 @@ Feature: User Sign-Up
   I want to register an account
   So that I can sign in and use the platform
 
-  # TS-06 is covered in steps: the reserved-prefix rule and the plain 201 are here; the
-  # remaining TS-06 scenarios (duplicate registration 409, invalid data 400) are added below.
+  # Coverage map for TS-06 (Registro de usuario):
+  #   Scenario 1 (registro exitoso, 201)  -> "Signing up with an ordinary username succeeds"
+  #   Scenario 2 (correo ya registrado)   -> "Signing up with a username that already exists returns 409 and keeps the original account"
+  #   Scenario 3 (datos inválidos, 400)   -> pending: sign-up does not validate blank or malformed fields yet
+  # The reserved-prefix scenarios below are an extra rule, not part of the TS.
 
   Scenario: Signing up with a username that uses the reserved service prefix is rejected
     When a client signs up with username "fuelbridge-intruso" and password "Intruso!Clave2026"
@@ -23,3 +26,11 @@ Feature: User Sign-Up
     Then the sign-up response status code should be 201
     And the sign-up response should show the username "registro.normal.ts06" and company 880201
     And a user named "registro.normal.ts06" is stored
+
+  # TS-06 · Scenario 2: Correo ya registrado
+  Scenario: Signing up with a username that already exists returns 409 and keeps the original account
+    Given a user named "registro.duplicado.ts06" is already registered with password "Original!Clave2026"
+    When a client signs up with username "registro.duplicado.ts06" and password "Otra!Clave2027" for company 880202
+    Then the sign-up response status code should be 409
+    And the sign-up error should be the conflict "USER_CONFLICT" with details containing "already exists"
+    And the user named "registro.duplicado.ts06" still has the password "Original!Clave2026" and no company
