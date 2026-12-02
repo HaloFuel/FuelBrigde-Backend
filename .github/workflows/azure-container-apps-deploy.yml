@@ -3,7 +3,7 @@ name: Azure - Deploy Container Apps
 on:
   pull_request:
     branches:
-      - develop
+      - main
     paths:
       - ".github/workflows/azure-container-apps-deploy.yml"
 
@@ -73,7 +73,7 @@ jobs:
 
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/develop' &&
+      github.ref == 'refs/heads/main' &&
       inputs.confirm_deploy == 'yes'
 
     runs-on: ubuntu-24.04
