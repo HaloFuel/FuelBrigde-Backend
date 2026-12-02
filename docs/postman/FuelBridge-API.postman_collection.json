@@ -1987,9 +1987,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments",
+              "raw": "{{paymentUrl}}/api/v1/payments",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -2027,9 +2027,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/:paymentId/complete",
+              "raw": "{{paymentUrl}}/api/v1/payments/:paymentId/complete",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -2071,9 +2071,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/:paymentId/refund",
+              "raw": "{{paymentUrl}}/api/v1/payments/:paymentId/refund",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -2106,9 +2106,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/:paymentId/fail",
+              "raw": "{{paymentUrl}}/api/v1/payments/:paymentId/fail",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -2141,9 +2141,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments",
+              "raw": "{{paymentUrl}}/api/v1/payments",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -2167,9 +2167,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/:paymentId",
+              "raw": "{{paymentUrl}}/api/v1/payments/:paymentId",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -2201,9 +2201,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/order/:orderId",
+              "raw": "{{paymentUrl}}/api/v1/payments/order/:orderId",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -2236,9 +2236,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/company/:companyId",
+              "raw": "{{paymentUrl}}/api/v1/payments/company/:companyId",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -2282,9 +2282,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2317,9 +2317,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/:deliveryId/dispatch",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/:deliveryId/dispatch",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2352,9 +2352,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/:deliveryId/complete",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/:deliveryId/complete",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2392,9 +2392,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/:deliveryId/fail",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/:deliveryId/fail",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2436,9 +2436,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2462,9 +2462,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/provider/:providerId",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/provider/:providerId",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2497,9 +2497,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/:deliveryId",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/:deliveryId",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2531,9 +2531,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/order/:orderId",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/order/:orderId",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2572,9 +2572,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles?providerId=202",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles?providerId=202",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2605,9 +2605,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2644,9 +2644,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2684,9 +2684,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2727,9 +2727,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2767,9 +2767,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers?providerId=202",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers?providerId=202",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2800,9 +2800,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2839,9 +2839,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2879,9 +2879,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2922,9 +2922,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
