@@ -3,7 +3,7 @@ name: Azure - Publish Images to ACR
 on:
   pull_request:
     branches:
-      - develop
+      - main
     paths:
       - ".github/workflows/azure-acr-publish.yml"
 
@@ -103,6 +103,21 @@ jobs:
           test -f "$FILE"
           echo "dockerfile=$FILE" >> "$GITHUB_OUTPUT"
 
+      - name: Use preinstalled Maven for release build
+        shell: bash
+        env:
+          DOCKERFILE: ${{ steps.config.outputs.dockerfile }}
+        run: |
+          set -euo pipefail
+
+          sed -i -E \
+            -e 's@^FROM eclipse-temurin:26-jdk AS build$@FROM maven:3.9.16-eclipse-temurin-26 AS build@' \
+            -e 's@^RUN \./fuelbridge-[^/]+/mvnw @RUN mvn @' \
+            "$DOCKERFILE"
+
+          grep -q '^FROM maven:3.9.16-eclipse-temurin-26 AS build$' "$DOCKERFILE"
+          grep -q '^RUN mvn ' "$DOCKERFILE"
+      
       - name: Validate required Azure configuration
         env:
           ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
