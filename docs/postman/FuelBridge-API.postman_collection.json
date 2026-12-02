@@ -8,7 +8,7 @@
   "item": [
     {
       "name": "Authentication",
-      "description": "Registro, inicio y cierre de sesión (JWT) y recuperación de contraseña. Los endpoints sign-up, sign-in, forgot-password y reset-password son públicos. Contra la copia de IAM que conserva el monolito ({{baseUrl}}). La versión contra el servicio IAM está en la carpeta IAM Service (puerto 8089).",
+      "description": "Registro, inicio y cierre de sesión (JWT) y recuperación de contraseña. Los endpoints sign-up, sign-in, forgot-password y reset-password son públicos. Va por el API Gateway ({{baseUrl}}), que la enruta a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa (puerto 8089).",
       "item": [
         {
           "name": "Registrar usuario",
@@ -84,7 +84,7 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "Verifica usuario y contraseña y devuelve un JWT para autenticar llamadas al monolito y a los microservicios con el secreto compartido. El script de test guarda el JWT en {{token}} y el id del usuario en {{userId}} del environment. (Endpoint público: no envía Authorization.)"
+            "description": "Verifica usuario y contraseña y devuelve un JWT que todos los microservicios validan con el secreto compartido. El script de test guarda el JWT en {{token}} y el id del usuario en {{userId}} del environment. (Endpoint público: no envía Authorization.)"
           },
           "response": [],
           "event": [
@@ -204,7 +204,7 @@
     },
     {
       "name": "Users",
-      "description": "Consulta de usuarios (por id y por empresa) y edición del propio perfil. Contra la copia de IAM que conserva el monolito ({{baseUrl}}). La versión contra el servicio IAM está en la carpeta IAM Service (puerto 8089).",
+      "description": "Consulta de usuarios (por id y por empresa) y edición del propio perfil. Va por el API Gateway ({{baseUrl}}), que la enruta a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa (puerto 8089).",
       "item": [
         {
           "name": "Listar usuarios",
@@ -465,7 +465,7 @@
     },
     {
       "name": "Buyer Companies",
-      "description": "Empresas compradoras (IAM). El registro (POST) es público. Contra la copia de IAM que conserva el monolito ({{baseUrl}}). La versión contra el servicio IAM está en la carpeta IAM Service (puerto 8089).",
+      "description": "Empresas compradoras (IAM). El registro (POST) es público. Va por el API Gateway ({{baseUrl}}), que la enruta a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa (puerto 8089).",
       "item": [
         {
           "name": "Registrar empresa compradora",
@@ -666,7 +666,7 @@
     },
     {
       "name": "Provider Companies",
-      "description": "Empresas proveedoras (IAM). El registro (POST) es público. Contra la copia de IAM que conserva el monolito ({{baseUrl}}). La versión contra el servicio IAM está en la carpeta IAM Service (puerto 8089).",
+      "description": "Empresas proveedoras (IAM). El registro (POST) es público. Va por el API Gateway ({{baseUrl}}), que la enruta a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa (puerto 8089).",
       "item": [
         {
           "name": "Registrar empresa proveedora",
@@ -867,7 +867,7 @@
     },
     {
       "name": "IAM Service (puerto 8089)",
-      "description": "Las mismas capacidades de IAM, pero contra el servicio fuelbridge-iam-service ({{iamUrl}}, puerto 8089) en vez de la copia que el monolito conserva en {{baseUrl}} (puerto 8080). Mientras convivan, ambos usan la misma base fuelbridge_platform: lo que crea uno lo ve el otro, y un token emitido por uno vale en el otro. La carpeta es autocontenida: crea su propia empresa y su propio usuario (datos aleatorios por corrida), así que se puede repetir y no depende de Authentication. Requiere serviceJwtSecret en el environment para los dos requests de token de servicio.",
+      "description": "Las mismas capacidades de IAM, llamando a fuelbridge-iam-service de forma directa ({{iamUrl}}, puerto 8089) en vez de pasar por el API Gateway ({{baseUrl}}, puerto 8090). Ambos caminos llegan al mismo servicio y a la misma base fuelbridge_platform, y su token vale en todos los microservicios. La carpeta es autocontenida: crea su propia empresa y su propio usuario (datos aleatorios por corrida), así que se puede repetir y no depende de Authentication. Requiere serviceJwtSecret en el environment para los dos requests de token de servicio.",
       "item": [
         {
           "name": "Registrar empresa compradora (IAM Service)",
@@ -1010,7 +1010,7 @@
                 "sign-in"
               ]
             },
-            "description": "Inicia sesión en el servicio IAM con el usuario del paso anterior. El token vale también en el monolito (mismo secreto y misma base). Guarda {{iamToken}}.",
+            "description": "Inicia sesión en el servicio IAM con el usuario del paso anterior. El token vale también en el resto de microservicios (mismo secreto). Guarda {{iamToken}}.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"username\": \"{{iamUsername}}\",\n  \"password\": \"IamService!Clave2026\"\n}",
@@ -1158,7 +1158,7 @@
                 }
               ]
             },
-            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (ROLE_SERVICE); con un JWT de usuario se rechaza con 401 (semánticamente sería 403; hoy sale 401). Va contra el servicio IAM ({{iamUrl}}, puerto 8089) y usa el mismo script pre-request que la versión del monolito: genera un token de servicio de 5 minutos con serviceJwtSecret. Devuelve el usuario registrado para la empresa de esta corrida."
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (ROLE_SERVICE); con un JWT de usuario se rechaza con 401 (semánticamente sería 403; hoy sale 401). Va contra el servicio IAM ({{iamUrl}}, puerto 8089) y usa el mismo script pre-request que la versión de la carpeta Users: genera un token de servicio de 5 minutos con serviceJwtSecret. Devuelve el usuario registrado para la empresa de esta corrida."
           },
           "response": [],
           "event": [
@@ -1303,7 +1303,7 @@
                 }
               ]
             },
-            "description": "Detalle de la empresa creada en esta corrida. El servicio IAM lee el historial de pedidos por REST de ORDERING_SERVICE_URL (hoy el monolito). Si ese servicio no responde, devuelve la empresa con orders vacío y ordersAvailable=false en lugar de fallar."
+            "description": "Detalle de la empresa creada en esta corrida. El servicio IAM lee el historial de pedidos por REST de ORDERING_SERVICE_URL (Ordering Service). Si ese servicio no responde, devuelve la empresa con orders vacío y ordersAvailable=false en lugar de fallar."
           },
           "response": [],
           "event": [
@@ -3074,7 +3074,7 @@
     },
     {
       "name": "Fuel Products (Inventory gateway)",
-      "description": "Gateway del monolito hacia el microservicio Inventory.",
+      "description": "El API Gateway enruta estas peticiones al microservicio Inventory.",
       "item": [
         {
           "name": "Listar productos de combustible",
@@ -3360,7 +3360,7 @@
     },
     {
       "name": "Equipment (Equipment gateway)",
-      "description": "Gateway del monolito hacia el microservicio Equipment.",
+      "description": "El API Gateway enruta estas peticiones al microservicio Equipment.",
       "item": [
         {
           "name": "Listar equipos",
@@ -3696,7 +3696,7 @@
     },
     {
       "name": "Provider Ratings (Catalog gateway)",
-      "description": "Gateway del monolito hacia el microservicio Catalog.",
+      "description": "El API Gateway enruta estas peticiones al microservicio Catalog.",
       "item": [
         {
           "name": "Listar calificaciones de proveedores",
@@ -3843,7 +3843,7 @@
     },
     {
       "name": "Analytics (Reporting gateway)",
-      "description": "Gateway del monolito hacia el microservicio Reporting.",
+      "description": "El API Gateway enruta estas peticiones al microservicio Reporting.",
       "item": [
         {
           "name": "Consultar KPIs de la plataforma",
