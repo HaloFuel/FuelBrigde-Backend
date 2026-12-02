@@ -14,7 +14,6 @@ on:
         required: true
         type: choice
         options:
-          - platform
           - catalog
           - notification
           - reporting
@@ -95,7 +94,7 @@ jobs:
           set -euo pipefail
 
           case "$SERVICE" in
-            platform|catalog|notification|reporting|equipment|inventory|payment|fulfillment|ordering|iam|gateway)
+            catalog|notification|reporting|equipment|inventory|payment|fulfillment|ordering|iam|gateway)
               ;;
             *)
               echo "Invalid service"

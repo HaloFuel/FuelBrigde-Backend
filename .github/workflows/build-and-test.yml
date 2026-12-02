@@ -59,8 +59,6 @@ jobs:
             dir: fuelbridge-iam-service
           - name: API Gateway
             dir: fuelbridge-api-gateway
-          - name: Residual monolith
-            dir: .
     steps:
       - uses: actions/checkout@v4
 
