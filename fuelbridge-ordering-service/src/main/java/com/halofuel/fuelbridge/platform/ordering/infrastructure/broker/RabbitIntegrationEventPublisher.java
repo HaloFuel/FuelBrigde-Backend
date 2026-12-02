@@ -6,10 +6,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 /**
  * Broker-backed adapter of {@link IntegrationEventPublisher} (T10.04a): publishes each
  * Ordering event to the "order-events" topic exchange, with the event type as routing key,
- * so delivery survives Notification being down. Not registered as a Spring bean on purpose:
- * {@link com.halofuel.fuelbridge.platform.ordering.infrastructure.notification.NotificationServiceEventPublisher}
- * remains the only active {@link IntegrationEventPublisher} until the outbox is rewired to
- * this adapter in a later task.
+ * so delivery survives Notification being down. The outbox relay uses it when
+ * {@code ordering.events.publisher=rabbit}; see {@link RabbitPublisherConfiguration}.
  */
 public class RabbitIntegrationEventPublisher implements IntegrationEventPublisher {
 

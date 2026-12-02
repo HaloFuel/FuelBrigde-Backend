@@ -6,6 +6,7 @@ import com.halofuel.fuelbridge.platform.ordering.infrastructure.outbox.FuelOrder
 import com.halofuel.fuelbridge.platform.ordering.infrastructure.security.configuration.ServiceTokenConfiguration;
 import com.halofuel.fuelbridge.platform.shared.infrastructure.security.ServiceTokenIssuer;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -16,8 +17,12 @@ import org.springframework.web.client.RestClient;
  * notification for the buyer: the buyer's user is resolved in Identity &amp; Access and the
  * notification is posted to the Notification service with Ordering's service token. Any
  * failure is thrown back to the outbox relay, which retries the event later.
+ *
+ * <p>Active when {@code ordering.events.publisher=http} (the default), for environments
+ * without a message broker.</p>
  */
 @Component
+@ConditionalOnProperty(prefix = "ordering.events", name = "publisher", havingValue = "http", matchIfMissing = true)
 public class NotificationServiceEventPublisher implements IntegrationEventPublisher {
 
     private final CompanyUsers companyUsers;
