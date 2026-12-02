@@ -1,10 +1,13 @@
 @startuml iam
 '==============================================================
-' Bounded Context: IAM (Identity & Access Management)
-' Capas: interfaces / application / domain / infrastructure
-' Solo clases del propio bounded context.
+' Servicio IAM (fuelbridge-iam-service) - Bounded Context IAM
+' (Identity & Access Management) como servicio propio.
+' Capas: interfaces / application / domain / infrastructure.
+' Las clases de los paquetes son las del propio servicio; las cajas
+' grises <<servicio externo>> son los otros servicios con los que habla
+' por REST. Ver docs/T10.01-iam-service-extraction.md.
 '==============================================================
-title Bounded Context - IAM
+title Servicio IAM (fuelbridge-iam-service) - Bounded Context IAM
 
 skinparam packageStyle rectangle
 skinparam shadowing false
@@ -17,6 +20,15 @@ skinparam package {
   BackgroundColor<<domain>>         #E9F7EF
   BackgroundColor<<infrastructure>> #F4ECF7
 }
+skinparam class {
+  BackgroundColor<<servicio externo>> #EEEEEE
+  BorderColor<<servicio externo>>     #7F8C8D
+}
+
+' =========================== SERVICIOS EXTERNOS ===========================
+class "Ordering\n(hoy: copia en el monolito, :8080)" as OrderingApi <<servicio externo>>
+class "Ordering / Notification\n(servicios consumidores)" as TokenConsumers <<servicio externo>>
+class "Catalog / Equipment / Notification\n(servicios consumidores)" as DirectoryConsumers <<servicio externo>>
 
 ' =========================== INTERFACES ===========================
 package "interfaces.rest" <<interfaces>> {
@@ -24,7 +36,7 @@ package "interfaces.rest" <<interfaces>> {
   class UsersController
   class BuyerCompaniesController
   class ProviderCompaniesController
-  class DirectoryController
+  class GlobalExceptionHandler
 
   package "resources" {
     class SignUpResource <<record>>
@@ -33,8 +45,11 @@ package "interfaces.rest" <<interfaces>> {
     class UserResource <<record>>
     class CreateBuyerCompanyResource <<record>>
     class BuyerCompanyResource <<record>>
+    class BuyerCompanyDetailResource <<record>>
     class CreateProviderCompanyResource <<record>>
     class ProviderCompanyResource <<record>>
+    class ProviderCompanyDetailResource <<record>>
+    class OrderSummaryResource <<record>>
   }
   package "transform" {
     class SignUpCommandFromResourceAssembler
@@ -42,14 +57,14 @@ package "interfaces.rest" <<interfaces>> {
     class AuthenticatedUserResourceFromEntityAssembler
     class UserResourceFromEntityAssembler
     class CreateBuyerCompanyCommandFromResourceAssembler
+    class UpdateBuyerCompanyCommandFromResourceAssembler
     class BuyerCompanyResourceFromEntityAssembler
+    class BuyerCompanyDetailResourceAssembler
     class CreateProviderCompanyCommandFromResourceAssembler
+    class UpdateProviderCompanyCommandFromResourceAssembler
     class ProviderCompanyResourceFromEntityAssembler
+    class ProviderCompanyDetailResourceAssembler
   }
-}
-
-package "interfaces.acl" <<interfaces>> {
-  class IamContextFacade
 }
 
 ' =========================== APPLICATION ===========================
@@ -61,6 +76,13 @@ package "application" <<application>> {
   interface ProviderCompanyCommandService
   interface ProviderCompanyQueryService
   interface RoleCommandService
+  interface PasswordResetCommandService
+  interface RevokedTokenCommandService
+  interface RevokedTokenQueryService
+
+  package "outboundservices" {
+    interface CompanyOrderHistory
+  }
 
   package "internal" {
     class UserCommandServiceImpl
@@ -70,9 +92,12 @@ package "application" <<application>> {
     class ProviderCompanyCommandServiceImpl
     class ProviderCompanyQueryServiceImpl
     class RoleCommandServiceImpl
+    class PasswordResetCommandServiceImpl
+    class RevokedTokenCommandServiceImpl
+    class RevokedTokenQueryServiceImpl
     class ApplicationReadyEventHandler
 
-    package "outboundservices" {
+    package "outboundservices (hashing, tokens)" {
       interface HashingService
       interface TokenService
     }
@@ -100,6 +125,7 @@ package "domain" <<domain>> {
       - String address
       - String contactEmail
       - String phone
+      + replaceWith(UpdateBuyerCompanyCommand) : BuyerCompany
     }
     class ProviderCompany {
       - Long id
@@ -110,7 +136,10 @@ package "domain" <<domain>> {
       - String phone
       - List<String> fuelTypesOffered
       - String description
+      + replaceWith(UpdateProviderCompanyCommand) : ProviderCompany
     }
+    class RevokedToken
+    class PasswordResetToken
   }
   package "model.entities" {
     class Role {
@@ -125,27 +154,53 @@ package "domain" <<domain>> {
       ROLE_BUYER
       ROLE_PROVIDER
     }
+    class ServiceIdentity {
+      + {static} SUBJECT_PREFIX : String
+      + {static} isServiceSubject(String) : boolean
+      + {static} isReservedUsername(String) : boolean
+    }
+    class Ruc {
+      + {static} normalize(String) : String
+    }
+    class OrderHistory <<record>> {
+      + orders : List<OrderSummary>
+      + available : boolean
+    }
+    class OrderSummary <<record>>
+  }
+  package "model.exceptions" {
+    class DuplicateRucException
   }
   package "model.commands" {
     class SignUpCommand <<record>>
     class SignInCommand <<record>>
     class SeedRolesCommand <<record>>
     class CreateBuyerCompanyCommand <<record>>
+    class UpdateBuyerCompanyCommand <<record>>
     class CreateProviderCompanyCommand <<record>>
+    class UpdateProviderCompanyCommand <<record>>
   }
   package "model.queries" {
-    class "Get*Query (x7)" as IamQueries <<record>>
+    class "Get*Query / IsTokenRevokedQuery (x9)" as IamQueries <<record>>
   }
   package "repositories" {
     interface UserRepository
     interface RoleRepository
     interface BuyerCompanyRepository
     interface ProviderCompanyRepository
+    interface RevokedTokenRepository
+    interface PasswordResetTokenRepository
   }
 }
 
 ' =========================== INFRASTRUCTURE ===========================
 package "infrastructure" <<infrastructure>> {
+  package "http" {
+    class OrderingServiceCompanyOrderHistory
+  }
+  package "security.configuration" {
+    class ServiceTokenConfiguration
+  }
   package "persistence.jpa.adapters" {
     class UserRepositoryImpl
     class RoleRepositoryImpl
@@ -184,13 +239,27 @@ package "infrastructure" <<infrastructure>> {
 }
 
 ' =========================== RELACIONES ===========================
+' otros servicios -> IAM (REST)
+TokenConsumers ..> UsersController : GET /users/company/{id}\n(token de servicio, ROLE_SERVICE)
+DirectoryConsumers ..> BuyerCompaniesController : GET /buyer-companies/{id}\n(JWT de usuario reenviado)
+DirectoryConsumers ..> ProviderCompaniesController : GET /provider-companies/{id}
+DirectoryConsumers ..> UsersController : GET /users
+
 ' interfaces -> application
 AuthenticationController ..> UserCommandService
+AuthenticationController ..> PasswordResetCommandService
+AuthenticationController ..> RevokedTokenCommandService
 UsersController ..> UserQueryService
 BuyerCompaniesController ..> BuyerCompanyCommandService
+BuyerCompaniesController ..> BuyerCompanyQueryService
 ProviderCompaniesController ..> ProviderCompanyCommandService
-DirectoryController ..> ProviderCompanyQueryService
-IamContextFacade ..> UserQueryService
+ProviderCompaniesController ..> ProviderCompanyQueryService
+
+' los /details leen el historial de pedidos por el puerto, sin tipos de Ordering
+BuyerCompaniesController ..> CompanyOrderHistory : /details
+ProviderCompaniesController ..> CompanyOrderHistory : /details
+BuyerCompanyDetailResourceAssembler ..> OrderHistory
+ProviderCompanyDetailResourceAssembler ..> OrderHistory
 
 ' application impls
 UserCommandServiceImpl ..|> UserCommandService
@@ -200,19 +269,29 @@ BuyerCompanyQueryServiceImpl ..|> BuyerCompanyQueryService
 ProviderCompanyCommandServiceImpl ..|> ProviderCompanyCommandService
 ProviderCompanyQueryServiceImpl ..|> ProviderCompanyQueryService
 RoleCommandServiceImpl ..|> RoleCommandService
+PasswordResetCommandServiceImpl ..|> PasswordResetCommandService
+RevokedTokenCommandServiceImpl ..|> RevokedTokenCommandService
+RevokedTokenQueryServiceImpl ..|> RevokedTokenQueryService
 
 ' application -> domain
 UserCommandServiceImpl ..> UserRepository
 UserCommandServiceImpl ..> User
 UserCommandServiceImpl ..> HashingService
 UserCommandServiceImpl ..> TokenService
+UserCommandServiceImpl ..> ServiceIdentity : rechaza usernames reservados
 BuyerCompanyCommandServiceImpl ..> BuyerCompanyRepository
+BuyerCompanyCommandServiceImpl ..> DuplicateRucException : 409
 ProviderCompanyCommandServiceImpl ..> ProviderCompanyRepository
+ProviderCompanyCommandServiceImpl ..> DuplicateRucException : 409
 RoleCommandServiceImpl ..> RoleRepository
 
 ' domain relations
 User "1" o--> "*" Role
 Role --> Roles
+BuyerCompany ..> Ruc : normaliza el RUC
+ProviderCompany ..> Ruc : normaliza el RUC
+OrderHistory "1" *--> "*" OrderSummary
+CompanyOrderHistory ..> OrderHistory
 HashingServiceImpl ..|> HashingService
 TokenServiceImpl ..|> TokenService
 
@@ -221,9 +300,31 @@ UserRepositoryImpl ..|> UserRepository
 RoleRepositoryImpl ..|> RoleRepository
 BuyerCompanyRepositoryImpl ..|> BuyerCompanyRepository
 ProviderCompanyRepositoryImpl ..|> ProviderCompanyRepository
+BuyerCompanyRepositoryImpl ..> DuplicateRucException : traduce la violacion de unicidad
+ProviderCompanyRepositoryImpl ..> DuplicateRucException : traduce la violacion de unicidad
 
 UserRepositoryImpl ..> UserPersistenceRepository
 UserRepositoryImpl ..> UserPersistenceAssembler
 UserPersistenceAssembler ..> UserPersistenceEntity
 UserPersistenceAssembler ..> User
+
+' IAM -> Ordering (REST): adaptador del puerto CompanyOrderHistory
+OrderingServiceCompanyOrderHistory ..|> CompanyOrderHistory
+OrderingServiceCompanyOrderHistory ..> ServiceTokenConfiguration : token de servicio
+OrderingServiceCompanyOrderHistory ..> OrderingApi : GET /fuel-orders/company/{id}\nGET /fuel-orders/provider/{id}\n(si falla: historial no disponible)
+
+' seguridad
+WebSecurityConfiguration ..> BearerAuthorizationRequestFilter
+BearerAuthorizationRequestFilter ..> RevokedTokenQueryService : solo tokens de usuario
+BearerAuthorizationRequestFilter ..> ServiceIdentity : token de servicio = ROLE_SERVICE
+
+note as BaseCompartida
+  <b>Estado de la extraccion</b>
+  Comparte la base <b>fuelbridge_platform</b> con el monolito, que
+  conserva su propia copia de IAM. Pasara a fuelbridge_iam al retirar
+  esa copia (ver docs/T10.01-iam-service-extraction.md).
+  <b>ORDERING_SERVICE_URL</b> apunta hoy al monolito, no al servicio
+  de Ordering.
+end note
+BaseCompartida .. OrderingServiceCompanyOrderHistory
 @enduml

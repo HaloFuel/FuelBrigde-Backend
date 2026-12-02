@@ -24,39 +24,29 @@ services:
       retries: 10
       start_period: 40s
 
-  # FuelBridge Platform - Monolito residual
-  platform:
-    build:
-      context: .
-      dockerfile: Dockerfile
+  # Event broker (T10.04a): "order-events" topic exchange between Ordering and Notification
+  rabbitmq:
+    image: rabbitmq:3-management
     restart: unless-stopped
 
-    ports:
-      - "127.0.0.1:8080:8080"
-
     environment:
-      SPRING_PROFILES_ACTIVE: mysql
-      PORT: "8080"
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Define RABBITMQ_DEFAULT_USER en .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Define RABBITMQ_DEFAULT_PASS en .env}
 
-      MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
 
-      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/fuelbridge_platform?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
-
-      AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET:?Define AUTHORIZATION_JWT_SECRET en .env}
-
-      NOTIFICATION_SERVICE_URL: http://notification:8080
-      CATALOG_SERVICE_URL: http://catalog:8080
-      REPORTING_SERVICE_URL: http://reporting:8080
-      EQUIPMENT_SERVICE_URL: http://equipment:8080
-      INVENTORY_SERVICE_URL: http://inventory:8080
-      FULFILLMENT_SERVICE_URL: http://fulfillment:8080
-      PAYMENT_SERVICE_URL: http://payment:8080
-
-    depends_on:
-      mysql:
-        condition: service_healthy
-
+    healthcheck:
+      test:
+        - CMD
+        - rabbitmq-diagnostics
+        - -q
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   # Catalog Service - Microservicio independiente
   catalog:
@@ -80,11 +70,14 @@ services:
       MYSQLPASSWORD: ${MYSQL_ROOT_PASSWORD}
 
       AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET}
-      FUELBRIDGE_API_URL: http://platform:8080
+      # Solo lo usa para validar empresas en IAM (buyer-companies / provider-companies)
+      FUELBRIDGE_API_URL: http://iam:8080
 
     depends_on:
       mysql:
         condition: service_healthy
+      iam:
+        condition: service_started
 
 
 
@@ -110,11 +103,22 @@ services:
       MYSQLPASSWORD: ${MYSQL_ROOT_PASSWORD}
 
       AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET:?Define AUTHORIZATION_JWT_SECRET}
-      FUELBRIDGE_API_URL: http://platform:8080
+      # Servicio IAM (usuarios destinatarios de las notificaciones)
+      IAM_SERVICE_URL: http://iam:8080
+
+      # Event broker (T10.04a): consumes "order-events", not wired to the REST endpoint yet
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:?Define RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Define RABBITMQ_DEFAULT_PASS}
 
     depends_on:
       mysql:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      iam:
+        condition: service_started
 
 
 
@@ -140,7 +144,8 @@ services:
       MYSQLPASSWORD: ${MYSQL_ROOT_PASSWORD}
 
       AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET:?Define AUTHORIZATION_JWT_SECRET}
-      FUELBRIDGE_API_URL: http://platform:8080
+      # Pedidos, pagos y entregas se leen a traves del API Gateway (Ordering, Payment y Fulfillment)
+      FUELBRIDGE_API_URL: http://gateway:8080
 
     depends_on:
       mysql:
@@ -171,13 +176,17 @@ services:
 
       AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET:?Define AUTHORIZATION_JWT_SECRET}
 
-      # Conexion REST con IAM del monolito
-      FUELBRIDGE_API_URL: http://platform:8080
+      # Conexion REST con el servicio IAM
+      FUELBRIDGE_API_URL: http://iam:8080
+      # Conexion REST con Ordering: pedidos activos que impiden eliminar un equipo (TS-25)
+      ORDERING_SERVICE_URL: http://ordering:8080
 
     depends_on:
       mysql:
         condition: service_healthy
-      platform:
+      iam:
+        condition: service_started
+      ordering:
         condition: service_started
 
 
@@ -234,12 +243,13 @@ services:
 
       AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET:?Define AUTHORIZATION_JWT_SECRET}
 
-      # Ordering permanece en el monolito
-      ORDERING_SERVICE_URL: http://platform:8080
+      ORDERING_SERVICE_URL: http://ordering:8080
 
     depends_on:
       mysql:
         condition: service_healthy
+      ordering:
+        condition: service_started
 
 
 
@@ -267,14 +277,14 @@ services:
       AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET:?Define AUTHORIZATION_JWT_SECRET}
 
       # Comunicacion REST entre microservicios
-      ORDERING_SERVICE_URL: http://platform:8080
+      ORDERING_SERVICE_URL: http://ordering:8080
       INVENTORY_SERVICE_URL: http://inventory:8080
       EQUIPMENT_SERVICE_URL: http://equipment:8080
 
     depends_on:
       mysql:
         condition: service_healthy
-      platform:
+      ordering:
         condition: service_started
       inventory:
         condition: service_started
@@ -309,16 +319,99 @@ services:
       # Comunicacion REST entre microservicios
       INVENTORY_SERVICE_URL: http://inventory:8080
       NOTIFICATION_SERVICE_URL: http://notification:8080
-      # IAM sigue en el monolito hasta que se extraiga (T10.01)
-      IAM_SERVICE_URL: http://platform:8080
+      # Servicio IAM (usuario de la empresa compradora que recibe las notificaciones)
+      IAM_SERVICE_URL: http://iam:8080
+
+      # El relay del outbox publica en el exchange "order-events" de RabbitMQ (T10.04a/T10.04b);
+      # sin broker se usa ORDERING_EVENTS_PUBLISHER=http (llamada REST a Notification)
+      ORDERING_EVENTS_PUBLISHER: rabbit
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:?Define RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Define RABBITMQ_DEFAULT_PASS}
 
     depends_on:
       mysql:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       inventory:
         condition: service_started
       notification:
         condition: service_started
+      iam:
+        condition: service_started
+
+
+  # IAM Service - Identidad y acceso (autenticacion, usuarios, empresas compradoras y proveedoras)
+  iam:
+    build:
+      context: .
+      dockerfile: fuelbridge-iam-service/Dockerfile
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8089:8080"
+
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql
+      PORT: "8080"
+
+      MYSQLHOST: mysql
+      MYSQLPORT: "3306"
+      # Esquema heredado del monolito retirado: ahora solo lo usa IAM. Renombrarlo a fuelbridge_iam
+      # requiere migrar sus datos, por eso conserva el nombre.
+      MYSQLDATABASE: fuelbridge_platform
+      MYSQLUSER: root
+      MYSQLPASSWORD: ${MYSQL_ROOT_PASSWORD:?Define MYSQL_ROOT_PASSWORD}
+
+      AUTHORIZATION_JWT_SECRET: ${AUTHORIZATION_JWT_SECRET:?Define AUTHORIZATION_JWT_SECRET}
+
+      # Historial de pedidos de /details (Ordering Service). Sin depends_on hacia ordering: ordering ya
+      # depende de iam y Compose no admite ciclos; la llamada se resuelve en tiempo de ejecucion.
+      ORDERING_SERVICE_URL: http://ordering:8080
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+
+  # API Gateway - punto de entrada unico. Enruta por path a cada microservicio
+  # (ver fuelbridge-api-gateway application.yml); un path sin ruta responde 404.
+  gateway:
+    build:
+      context: .
+      dockerfile: fuelbridge-api-gateway/Dockerfile
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8090:8080"
+
+    environment:
+      PORT: "8080"
+
+      ORDERING_SERVICE_URL: http://ordering:8080
+      INVENTORY_SERVICE_URL: http://inventory:8080
+      CATALOG_SERVICE_URL: http://catalog:8080
+      NOTIFICATION_SERVICE_URL: http://notification:8080
+      REPORTING_SERVICE_URL: http://reporting:8080
+      EQUIPMENT_SERVICE_URL: http://equipment:8080
+      PAYMENT_SERVICE_URL: http://payment:8080
+      FULFILLMENT_SERVICE_URL: http://fulfillment:8080
+      IAM_SERVICE_URL: http://iam:8080
+
+    depends_on:
+      - ordering
+      - inventory
+      - catalog
+      - notification
+      - reporting
+      - equipment
+      - payment
+      - fulfillment
+      - iam
 
 
 volumes:

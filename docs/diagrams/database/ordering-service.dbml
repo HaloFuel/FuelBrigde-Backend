@@ -1,0 +1,71 @@
+// FuelBridge - Ordering Service (Sprint 4: T10.02 y T10.04b)
+// Esquema propio: fuelbridge_ordering (Database per Service).
+// Renderizar en https://dbdiagram.io
+// Las referencias son lógicas (columnas escalares, sin @ManyToOne ni FOREIGN KEY):
+// company_id, buyer_company_id y provider_id apuntan a empresas de IAM Service;
+// fuel_product_id a Inventory Service; equipment_id a Equipment Service.
+
+Project fuelbridge_ordering {
+  database_type: 'MySQL'
+  Note: 'Ordering Service: solicitudes, pedidos y outbox de eventos del pedido'
+}
+
+Table fuel_requests {
+  id bigint [pk, increment]
+  buyer_company_id bigint [not null, note: 'Empresa compradora (IAM)']
+  provider_id bigint [not null, note: 'Empresa proveedora (IAM)']
+  equipment_id bigint [note: 'Equipo del comprador (Equipment)']
+  fuel_product_id bigint [not null, note: 'Producto (Inventory)']
+  fuel_type varchar(30) [not null]
+  product_name varchar(255) [not null]
+  quantity double [not null]
+  unit varchar(20) [not null]
+  unit_price double [not null]
+  delivery_address varchar(255) [not null]
+  delivery_date date [not null]
+  status varchar(20) [not null, note: 'PENDING | APPROVED | REJECTED']
+  source varchar(20) [not null, note: 'MANUAL por defecto']
+  rejection_reason varchar(240)
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table fuel_orders {
+  id bigint [pk, increment]
+  request_id bigint [unique, note: 'Solicitud de origen; referencia escalar a fuel_requests.id']
+  company_id bigint [not null, note: 'Empresa compradora (IAM)']
+  provider_id bigint [not null, note: 'Empresa proveedora (IAM)']
+  fuel_product_id bigint [not null, note: 'Producto (Inventory)']
+  equipment_id bigint [note: 'Equipo del comprador (Equipment)']
+  requested_quantity double [not null]
+  total_price double [not null]
+  status varchar(30) [not null, note: 'PENDING | CONFIRMED | DISPATCHED | PENDING_PAYMENT | PAID | IN_PROGRESS | DELIVERED | CANCELLED']
+  delivery_address varchar(255) [not null]
+  scheduled_date date
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table outbox_events {
+  id bigint [pk, increment]
+  event_id varchar(36) [not null, unique, note: 'UUID; viaja como Idempotency-Key']
+  event_type varchar(60) [not null, note: 'FuelOrderConfirmed | FuelOrderCancelled | FuelOrderDispatched']
+  aggregate_type varchar(40) [not null, note: 'FuelOrder']
+  aggregate_id bigint [not null, note: 'Pedido; referencia escalar a fuel_orders.id']
+  company_id bigint [not null, note: 'Empresa compradora (IAM)']
+  occurred_at datetime [not null]
+  status varchar(20) [not null, note: 'PENDING | PUBLISHED | FAILED']
+  attempts int [not null]
+  next_attempt_at datetime [not null]
+  published_at datetime
+  last_error varchar(500)
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    (status, next_attempt_at) [name: 'ix_outbox_events_status_next_attempt']
+  }
+}
+
+// Sin líneas Ref: según la convención de 4.1.5, solo se dibuja FK cuando existe una
+// asociación JPA. request_id y aggregate_id son referencias escalares dentro del esquema.

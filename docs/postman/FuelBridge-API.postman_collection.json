@@ -2,13 +2,13 @@
   "info": {
     "_postman_id": "71d40c23-3ebb-59e6-be96-00d75a59e772",
     "name": "FuelBridge API",
-    "description": "Endpoints del monolito FuelBridge (puerto 8080), organizados por bounded context. Los gateways reenvían a los microservicios Catalog, Equipment, Inventory y Reporting.\n\nUso: importa también FuelBridge-Local.postman_environment.json, selecciona el environment, ejecuta Authentication > Iniciar sesión (guarda {{token}} y {{userId}}) y el resto de peticiones usa Authorization: Bearer {{token}}.",
+    "description": "Endpoints de FuelBridge organizados por bounded context. Por defecto van al API Gateway ({{baseUrl}}, puerto 8090), que enruta cada path a su microservicio; las carpetas Authentication, Users, Buyer Companies y Provider Companies llegan así a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa ({{iamUrl}}, puerto 8089). Incluye endpoints de comunicación entre servicios (por ejemplo, Users > Consultar usuario de una empresa, que consumen Ordering y Notification con token de servicio: esos requests generan el token con la variable de environment serviceJwtSecret).\n\nUso: importa también FuelBridge-Local.postman_environment.json, selecciona el environment, ejecuta Authentication > Iniciar sesión (guarda {{token}} y {{userId}}) y el resto de peticiones usa Authorization: Bearer {{token}}. La carpeta IAM Service es autocontenida y guarda sus propias variables ({{iamToken}}, {{iamUsername}} y los ids de lo que crea).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
       "name": "Authentication",
-      "description": "Registro, inicio y cierre de sesión (JWT) y recuperación de contraseña. Los endpoints sign-up, sign-in, forgot-password y reset-password son públicos.",
+      "description": "Registro, inicio y cierre de sesión (JWT) y recuperación de contraseña. Los endpoints sign-up, sign-in, forgot-password y reset-password son públicos. Va por el API Gateway ({{baseUrl}}), que la enruta a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa (puerto 8089).",
       "item": [
         {
           "name": "Registrar usuario",
@@ -84,7 +84,7 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "Verifica usuario y contraseña y devuelve un JWT para autenticar llamadas al monolito y a los microservicios con el secreto compartido. El script de test guarda el JWT en {{token}} y el id del usuario en {{userId}} del environment. (Endpoint público: no envía Authorization.)"
+            "description": "Verifica usuario y contraseña y devuelve un JWT que todos los microservicios validan con el secreto compartido. El script de test guarda el JWT en {{token}} y el id del usuario en {{userId}} del environment. (Endpoint público: no envía Authorization.)"
           },
           "response": [],
           "event": [
@@ -204,7 +204,7 @@
     },
     {
       "name": "Users",
-      "description": "Consulta de usuarios y edición del propio perfil.",
+      "description": "Consulta de usuarios (por id y por empresa) y edición del propio perfil. Va por el API Gateway ({{baseUrl}}), que la enruta a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa (puerto 8089).",
       "item": [
         {
           "name": "Listar usuarios",
@@ -257,12 +257,158 @@
               "variable": [
                 {
                   "key": "userId",
-                  "value": "1101",
+                  "value": "{{userId}}",
                   "description": "Identificador del usuario destinatario."
                 }
               ]
             },
             "description": "Devuelve los datos públicos del usuario identificado, sin contraseña."
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar usuario de una empresa (token de servicio)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Este endpoint es de uso exclusivo entre servicios: exige un token de servicio (ROLE_SERVICE), no el JWT de usuario.",
+                  "// Se genera aquí uno de 5 minutos, firmado con el mismo secreto compartido que usa el stack (AUTHORIZATION_JWT_SECRET).",
+                  "const secret = pm.environment.get(\"serviceJwtSecret\");",
+                  "if (!secret) {",
+                  "  throw new Error(\"Define serviceJwtSecret en el environment con el valor de AUTHORIZATION_JWT_SECRET: este request requiere un token de servicio.\");",
+                  "}",
+                  "// jjwt elige el algoritmo por el tamaño de la clave: 32+ bytes HS256, 48+ HS384, 64+ HS512.",
+                  "const bytes = CryptoJS.enc.Utf8.parse(secret).sigBytes;",
+                  "const alg = bytes >= 64 ? \"HS512\" : bytes >= 48 ? \"HS384\" : \"HS256\";",
+                  "const b64url = (b64) => b64.replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(obj))));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const unsigned = enc({ alg: alg, typ: \"JWT\" }) + \".\" + enc({ sub: \"fuelbridge-postman\", iat: now, exp: now + 300 });",
+                  "const signature = b64url(CryptoJS.enc.Base64.stringify(CryptoJS[\"Hmac\" + alg.replace(\"HS\", \"SHA\")](unsigned, secret)));",
+                  "pm.variables.set(\"serviceToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Company user lookup returns 200 with the company's user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.be.a(\"number\");",
+                  "  pm.expect(body.username).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(body.companyId).to.eql(101);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/company/:companyId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "company",
+                ":companyId"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "101",
+                  "description": "Identificador de la empresa compradora cuyo usuario se consulta."
+                }
+              ]
+            },
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (authority ROLE_SERVICE), no el JWT de usuario; con un JWT de usuario se rechaza con 401 (semánticamente sería 403; hoy sale 401). Ordering y Notification lo llaman así para obtener el usuario de la empresa compradora al que dirigen sus notificaciones. El script pre-request genera un token de servicio de 5 minutos con la variable de environment serviceJwtSecret (el mismo AUTHORIZATION_JWT_SECRET del stack). Si la empresa tuviera varios usuarios, devuelve el de menor id. Requiere haber ejecutado antes Authentication > Registrar usuario (crea el usuario de la empresa 101). Responde 200 con id, username, roles, companyId y providerId."
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar usuario de una empresa sin usuario (404, token de servicio)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Este endpoint es de uso exclusivo entre servicios: exige un token de servicio (ROLE_SERVICE), no el JWT de usuario.",
+                  "// Se genera aquí uno de 5 minutos, firmado con el mismo secreto compartido que usa el stack (AUTHORIZATION_JWT_SECRET).",
+                  "const secret = pm.environment.get(\"serviceJwtSecret\");",
+                  "if (!secret) {",
+                  "  throw new Error(\"Define serviceJwtSecret en el environment con el valor de AUTHORIZATION_JWT_SECRET: este request requiere un token de servicio.\");",
+                  "}",
+                  "// jjwt elige el algoritmo por el tamaño de la clave: 32+ bytes HS256, 48+ HS384, 64+ HS512.",
+                  "const bytes = CryptoJS.enc.Utf8.parse(secret).sigBytes;",
+                  "const alg = bytes >= 64 ? \"HS512\" : bytes >= 48 ? \"HS384\" : \"HS256\";",
+                  "const b64url = (b64) => b64.replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(obj))));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const unsigned = enc({ alg: alg, typ: \"JWT\" }) + \".\" + enc({ sub: \"fuelbridge-postman\", iat: now, exp: now + 300 });",
+                  "const signature = b64url(CryptoJS.enc.Base64.stringify(CryptoJS[\"Hmac\" + alg.replace(\"HS\", \"SHA\")](unsigned, secret)));",
+                  "pm.variables.set(\"serviceToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Company without a user returns 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/company/:companyId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "company",
+                ":companyId"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "999999",
+                  "description": "Identificador de la empresa compradora cuyo usuario se consulta."
+                }
+              ]
+            },
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (authority ROLE_SERVICE), no el JWT de usuario; con un JWT de usuario se rechaza con 401 (semánticamente sería 403; hoy sale 401), también para empresas sin usuario. El script pre-request genera el token de servicio con la variable de environment serviceJwtSecret. Con una empresa que no tiene usuario asociado responde 404 sin cuerpo; los servicios clientes lo interpretan como \"la empresa no tiene usuario\"."
           },
           "response": []
         },
@@ -319,7 +465,7 @@
     },
     {
       "name": "Buyer Companies",
-      "description": "Empresas compradoras (IAM). El registro (POST) es público.",
+      "description": "Empresas compradoras (IAM). El registro (POST) es público. Va por el API Gateway ({{baseUrl}}), que la enruta a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa (puerto 8089).",
       "item": [
         {
           "name": "Registrar empresa compradora",
@@ -357,7 +503,21 @@
             },
             "description": "Registra una empresa compradora con su RUC, sector y datos de contacto. Este registro es público y no requiere JWT. (Endpoint público: no envía Authorization.)"
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Buyer company is registered\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"buyerCompanyId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Listar empresas compradoras",
@@ -410,7 +570,7 @@
               "variable": [
                 {
                   "key": "companyId",
-                  "value": "101",
+                  "value": "{{buyerCompanyId}}",
                   "description": "Identificador de la empresa compradora."
                 }
               ]
@@ -445,7 +605,7 @@
               "variable": [
                 {
                   "key": "companyId",
-                  "value": "101",
+                  "value": "{{buyerCompanyId}}",
                   "description": "Identificador de la empresa compradora."
                 }
               ]
@@ -484,7 +644,7 @@
               "variable": [
                 {
                   "key": "companyId",
-                  "value": "101",
+                  "value": "{{buyerCompanyId}}",
                   "description": "Identificador de la empresa compradora."
                 }
               ]
@@ -506,7 +666,7 @@
     },
     {
       "name": "Provider Companies",
-      "description": "Empresas proveedoras (IAM). El registro (POST) es público.",
+      "description": "Empresas proveedoras (IAM). El registro (POST) es público. Va por el API Gateway ({{baseUrl}}), que la enruta a fuelbridge-iam-service. La carpeta IAM Service llama a ese mismo servicio de forma directa (puerto 8089).",
       "item": [
         {
           "name": "Registrar empresa proveedora",
@@ -544,7 +704,21 @@
             },
             "description": "Registra un proveedor con su RUC, dirección, combustibles ofrecidos y descripción. Este registro es público y no requiere JWT. (Endpoint público: no envía Authorization.)"
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Provider company is registered\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"providerCompanyId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Listar empresas proveedoras",
@@ -597,7 +771,7 @@
               "variable": [
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{providerCompanyId}}",
                   "description": "Identificador de la empresa proveedora."
                 }
               ]
@@ -632,7 +806,7 @@
               "variable": [
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{providerCompanyId}}",
                   "description": "Identificador de la empresa proveedora."
                 }
               ]
@@ -671,7 +845,7 @@
               "variable": [
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{providerCompanyId}}",
                   "description": "Identificador de la empresa proveedora."
                 }
               ]
@@ -688,6 +862,577 @@
             "description": "Reemplaza los datos del proveedor existente, incluidos rating, fuelTypesOffered y descripción."
           },
           "response": []
+        }
+      ]
+    },
+    {
+      "name": "IAM Service (puerto 8089)",
+      "description": "Las mismas capacidades de IAM, llamando a fuelbridge-iam-service de forma directa ({{iamUrl}}, puerto 8089) en vez de pasar por el API Gateway ({{baseUrl}}, puerto 8090). Ambos caminos llegan al mismo servicio y a la misma base fuelbridge_platform, y su token vale en todos los microservicios. La carpeta es autocontenida: crea su propia empresa y su propio usuario (datos aleatorios por corrida), así que se puede repetir y no depende de Authentication. Requiere serviceJwtSecret en el environment para los dos requests de token de servicio.",
+      "item": [
+        {
+          "name": "Registrar empresa compradora (IAM Service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/buyer-companies",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "buyer-companies"
+              ]
+            },
+            "description": "Registra una empresa compradora en el servicio IAM (puerto 8089). El RUC se genera aleatorio en cada corrida (pre-request) para poder repetir la colección. Guarda {{iamBuyerCompanyId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Compradora IAM Service SAC\",\n  \"ruc\": \"{{iamBuyerRuc}}\",\n  \"sector\": \"CONSTRUCTION\",\n  \"address\": \"Av. Separadora Industrial 2450, Lima\",\n  \"contactEmail\": \"compras@iam-service.example\",\n  \"phone\": \"+51987654321\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"iamBuyerRuc\", \"20\" + String(Math.floor(Math.random() * 1e9)).padStart(9, \"0\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service registers a buyer company\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set(\"iamBuyerCompanyId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar usuario (IAM Service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/authentication/sign-up",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authentication",
+                "sign-up"
+              ]
+            },
+            "description": "Registra un usuario en el servicio IAM, vinculado a la empresa compradora del paso anterior. El nombre de usuario es aleatorio por corrida. Guarda {{iamUsername}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{iamUsername}}\",\n  \"password\": \"IamService!Clave2026\",\n  \"roles\": [\"ROLE_BUYER\"],\n  \"companyId\": {{iamBuyerCompanyId}},\n  \"providerId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"iamUsername\", \"iam.\" + Date.now() + \"@empresa.example\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service registers a user\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set(\"iamUsername\", pm.response.json().username);",
+                  "  pm.environment.set(\"iamUserId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar sesión (IAM Service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/authentication/sign-in",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authentication",
+                "sign-in"
+              ]
+            },
+            "description": "Inicia sesión en el servicio IAM con el usuario del paso anterior. El token vale también en el resto de microservicios (mismo secreto). Guarda {{iamToken}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{iamUsername}}\",\n  \"password\": \"IamService!Clave2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service sign-in returns 200 and a token\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.token).to.be.a(\"string\").and.not.empty;",
+                  "  pm.environment.set(\"iamToken\", body.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar usuarios (IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{iamToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/users",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users"
+              ]
+            },
+            "description": "Lista los usuarios en el servicio IAM."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service lists the users\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.be.an(\"array\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar usuario (IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{iamToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/users/:userId",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                ":userId"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{iamUserId}}",
+                  "description": "Usuario creado en esta corrida."
+                }
+              ]
+            },
+            "description": "Consulta en el servicio IAM al usuario creado en esta corrida."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service returns the registered user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().username).to.eql(pm.environment.get(\"iamUsername\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar usuario de una empresa (token de servicio, IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/users/company/:companyId",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "company",
+                ":companyId"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "{{iamBuyerCompanyId}}",
+                  "description": "Empresa compradora creada en esta corrida."
+                }
+              ]
+            },
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS: requiere un token de servicio (ROLE_SERVICE); con un JWT de usuario se rechaza con 401 (semánticamente sería 403; hoy sale 401). Va contra el servicio IAM ({{iamUrl}}, puerto 8089) y usa el mismo script pre-request que la versión de la carpeta Users: genera un token de servicio de 5 minutos con serviceJwtSecret. Devuelve el usuario registrado para la empresa de esta corrida."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Este endpoint es de uso exclusivo entre servicios: exige un token de servicio (ROLE_SERVICE), no el JWT de usuario.",
+                  "// Se genera aquí uno de 5 minutos, firmado con el mismo secreto compartido que usa el stack (AUTHORIZATION_JWT_SECRET).",
+                  "const secret = pm.environment.get(\"serviceJwtSecret\");",
+                  "if (!secret) {",
+                  "  throw new Error(\"Define serviceJwtSecret en el environment con el valor de AUTHORIZATION_JWT_SECRET: este request requiere un token de servicio.\");",
+                  "}",
+                  "// jjwt elige el algoritmo por el tamaño de la clave: 32+ bytes HS256, 48+ HS384, 64+ HS512.",
+                  "const bytes = CryptoJS.enc.Utf8.parse(secret).sigBytes;",
+                  "const alg = bytes >= 64 ? \"HS512\" : bytes >= 48 ? \"HS384\" : \"HS256\";",
+                  "const b64url = (b64) => b64.replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(obj))));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const unsigned = enc({ alg: alg, typ: \"JWT\" }) + \".\" + enc({ sub: \"fuelbridge-postman\", iat: now, exp: now + 300 });",
+                  "const signature = b64url(CryptoJS.enc.Base64.stringify(CryptoJS[\"Hmac\" + alg.replace(\"HS\", \"SHA\")](unsigned, secret)));",
+                  "pm.variables.set(\"serviceToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service returns the company's user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.companyId).to.eql(Number(pm.environment.get(\"iamBuyerCompanyId\")));",
+                  "  pm.expect(body.username).to.eql(pm.environment.get(\"iamUsername\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar usuario de una empresa sin usuario (404, token de servicio, IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/users/company/:companyId",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "company",
+                ":companyId"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "999999999",
+                  "description": "Empresa que no tiene usuario."
+                }
+              ]
+            },
+            "description": "USO EXCLUSIVO ENTRE SERVICIOS. Va contra el servicio IAM (puerto 8089) con token de servicio. Con una empresa sin usuario responde 404 sin cuerpo."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Este endpoint es de uso exclusivo entre servicios: exige un token de servicio (ROLE_SERVICE), no el JWT de usuario.",
+                  "// Se genera aquí uno de 5 minutos, firmado con el mismo secreto compartido que usa el stack (AUTHORIZATION_JWT_SECRET).",
+                  "const secret = pm.environment.get(\"serviceJwtSecret\");",
+                  "if (!secret) {",
+                  "  throw new Error(\"Define serviceJwtSecret en el environment con el valor de AUTHORIZATION_JWT_SECRET: este request requiere un token de servicio.\");",
+                  "}",
+                  "// jjwt elige el algoritmo por el tamaño de la clave: 32+ bytes HS256, 48+ HS384, 64+ HS512.",
+                  "const bytes = CryptoJS.enc.Utf8.parse(secret).sigBytes;",
+                  "const alg = bytes >= 64 ? \"HS512\" : bytes >= 48 ? \"HS384\" : \"HS256\";",
+                  "const b64url = (b64) => b64.replace(/=+$/, \"\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\");",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(obj))));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const unsigned = enc({ alg: alg, typ: \"JWT\" }) + \".\" + enc({ sub: \"fuelbridge-postman\", iat: now, exp: now + 300 });",
+                  "const signature = b64url(CryptoJS.enc.Base64.stringify(CryptoJS[\"Hmac\" + alg.replace(\"HS\", \"SHA\")](unsigned, secret)));",
+                  "pm.variables.set(\"serviceToken\", unsigned + \".\" + signature);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service: company without a user returns 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar detalle de empresa compradora con historial de pedidos (IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{iamToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/buyer-companies/:companyId/details",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "buyer-companies",
+                ":companyId",
+                "details"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "{{iamBuyerCompanyId}}",
+                  "description": "Empresa compradora creada en esta corrida."
+                }
+              ]
+            },
+            "description": "Detalle de la empresa creada en esta corrida. El servicio IAM lee el historial de pedidos por REST de ORDERING_SERVICE_URL (Ordering Service). Si ese servicio no responde, devuelve la empresa con orders vacío y ordersAvailable=false en lugar de fallar."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service returns the buyer company detail with its order history flag\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.eql(Number(pm.environment.get(\"iamBuyerCompanyId\")));",
+                  "  pm.expect(body.orders).to.be.an(\"array\");",
+                  "  pm.expect(body.ordersAvailable).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar empresa proveedora (IAM Service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/provider-companies",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "provider-companies"
+              ]
+            },
+            "description": "Registra una empresa proveedora en el servicio IAM (RUC aleatorio por corrida). Guarda {{iamProviderCompanyId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Proveedora IAM Service SAC\",\n  \"ruc\": \"{{iamProviderRuc}}\",\n  \"rating\": 4.5,\n  \"address\": \"Av. Nestor Gambetta 5800, Callao\",\n  \"phone\": \"+51976543210\",\n  \"fuelTypesOffered\": [\"DIESEL\"],\n  \"description\": \"Empresa creada por la colección contra el servicio IAM.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"iamProviderRuc\", \"20\" + String(Math.floor(Math.random() * 1e9)).padStart(9, \"0\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service registers a provider company\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set(\"iamProviderCompanyId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar detalle de empresa proveedora con historial de pedidos (IAM Service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{iamToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{iamUrl}}/api/v1/provider-companies/:providerId/details",
+              "host": [
+                "{{iamUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "provider-companies",
+                ":providerId",
+                "details"
+              ],
+              "variable": [
+                {
+                  "key": "providerId",
+                  "value": "{{iamProviderCompanyId}}",
+                  "description": "Empresa proveedora creada en esta corrida."
+                }
+              ]
+            },
+            "description": "Detalle de la empresa proveedora creada en el paso anterior, con su historial de pedidos leído por REST (ver el detalle de compradora)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"IAM service returns the provider company detail with its order history flag\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.eql(Number(pm.environment.get(\"iamProviderCompanyId\")));",
+                  "  pm.expect(body.orders).to.be.an(\"array\");",
+                  "  pm.expect(body.ordersAvailable).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -727,7 +1472,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"companyId\": 101,\n  \"providerId\": 202,\n  \"fuelProductId\": 303,\n  \"equipmentId\": 305,\n  \"requestedQuantity\": 1000,\n  \"deliveryAddress\": \"Av. Separadora Industrial 2450, Villa El Salvador, Lima\",\n  \"scheduledDate\": \"2026-10-15\"\n}",
+                  "raw": "{\n  \"companyId\": {{iamBuyerCompanyId}},\n  \"providerId\": {{iamProviderCompanyId}},\n  \"fuelProductId\": {{fuelProductId}},\n  \"equipmentId\": {{equipmentId}},\n  \"requestedQuantity\": 1000,\n  \"deliveryAddress\": \"Av. Separadora Industrial 2450, Villa El Salvador, Lima\",\n  \"scheduledDate\": \"{{futureDate}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -736,7 +1481,21 @@
                 },
                 "description": "Registra un pedido PENDING y calcula el precio total usando el precio vigente del producto y la cantidad solicitada."
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Fuel order is created\", function () {",
+                      "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                      "  pm.environment.set(\"fuelOrderId\", pm.response.json().id);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Confirmar pedido",
@@ -764,7 +1523,7 @@
                   "variable": [
                     {
                       "key": "orderId",
-                      "value": "4101",
+                      "value": "{{fuelOrderId}}",
                       "description": "Identificador del pedido de combustible."
                     }
                   ]
@@ -799,7 +1558,7 @@
                   "variable": [
                     {
                       "key": "orderId",
-                      "value": "4101",
+                      "value": "{{fuelOrderId}}",
                       "description": "Identificador del pedido de combustible."
                     }
                   ]
@@ -834,7 +1593,7 @@
                   "variable": [
                     {
                       "key": "orderId",
-                      "value": "4101",
+                      "value": "{{fuelOrderId}}",
                       "description": "Identificador del pedido de combustible."
                     }
                   ]
@@ -869,7 +1628,7 @@
                   "variable": [
                     {
                       "key": "orderId",
-                      "value": "4101",
+                      "value": "{{fuelOrderId}}",
                       "description": "Identificador del pedido de combustible."
                     }
                   ]
@@ -904,7 +1663,7 @@
                   "variable": [
                     {
                       "key": "orderId",
-                      "value": "4101",
+                      "value": "{{fuelOrderId}}",
                       "description": "Identificador del pedido de combustible."
                     }
                   ]
@@ -964,7 +1723,7 @@
                   "variable": [
                     {
                       "key": "orderId",
-                      "value": "4101",
+                      "value": "{{fuelOrderId}}",
                       "description": "Identificador del pedido de combustible."
                     }
                   ]
@@ -999,7 +1758,7 @@
                   "variable": [
                     {
                       "key": "companyId",
-                      "value": "101",
+                      "value": "{{iamBuyerCompanyId}}",
                       "description": "Identificador de la empresa compradora."
                     }
                   ]
@@ -1034,7 +1793,7 @@
                   "variable": [
                     {
                       "key": "providerId",
-                      "value": "202",
+                      "value": "{{iamProviderCompanyId}}",
                       "description": "Identificador de la empresa proveedora."
                     }
                   ]
@@ -1077,7 +1836,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"buyerCompanyId\": 101,\n  \"providerId\": 202,\n  \"equipmentId\": 305,\n  \"fuelProductId\": 303,\n  \"fuelType\": \"DIESEL\",\n  \"productName\": \"Diesel B5 S-50\",\n  \"quantity\": 1000,\n  \"unit\": \"L\",\n  \"unitPrice\": 4.8,\n  \"deliveryAddress\": \"Av. Separadora Industrial 2450, Villa El Salvador, Lima\",\n  \"deliveryDate\": \"2026-10-15\",\n  \"source\": \"MANUAL\"\n}",
+                  "raw": "{\n  \"buyerCompanyId\": {{iamBuyerCompanyId}},\n  \"providerId\": {{iamProviderCompanyId}},\n  \"equipmentId\": {{equipmentId}},\n  \"fuelProductId\": {{fuelProductId}},\n  \"fuelType\": \"DIESEL\",\n  \"productName\": \"Diesel B5 S-50\",\n  \"quantity\": 1000,\n  \"unit\": \"L\",\n  \"unitPrice\": 4.8,\n  \"deliveryAddress\": \"Av. Separadora Industrial 2450, Villa El Salvador, Lima\",\n  \"deliveryDate\": \"{{futureDate}}\",\n  \"source\": \"MANUAL\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1086,7 +1845,21 @@
                 },
                 "description": "Registra una solicitud PENDING y comprueba que el producto exista y pertenezca al proveedor indicado. El origen predeterminado es MANUAL."
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Fuel request is created\", function () {",
+                      "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                      "  pm.environment.set(\"fuelRequestId\", pm.response.json().id);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Listar solicitudes de combustible",
@@ -1100,7 +1873,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/fuel-requests?buyerCompanyId=101",
+                  "raw": "{{baseUrl}}/api/v1/fuel-requests?buyerCompanyId={{iamBuyerCompanyId}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
@@ -1112,12 +1885,12 @@
                   "query": [
                     {
                       "key": "buyerCompanyId",
-                      "value": "101",
+                      "value": "{{iamBuyerCompanyId}}",
                       "description": "Filtro opcional por empresa compradora."
                     },
                     {
                       "key": "providerId",
-                      "value": "202",
+                      "value": "{{iamProviderCompanyId}}",
                       "description": "Filtro opcional por empresa proveedora.",
                       "disabled": true
                     }
@@ -1152,7 +1925,7 @@
                   "variable": [
                     {
                       "key": "requestId",
-                      "value": "5101",
+                      "value": "{{fuelRequestId}}",
                       "description": "Identificador de la solicitud de combustible."
                     }
                   ]
@@ -1187,14 +1960,28 @@
                   "variable": [
                     {
                       "key": "requestId",
-                      "value": "5101",
+                      "value": "{{fuelRequestId}}",
                       "description": "Identificador de la solicitud de combustible."
                     }
                   ]
                 },
                 "description": "Acepta una solicitud PENDING, crea un pedido con el precio vigente del producto y marca la solicitud como APPROVED. Devuelve el pedido creado. No requiere cuerpo. Solo desde PENDING; en otro estado responde 409."
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Accepting the request creates a fuel order\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.environment.set(\"fuelOrderId\", pm.response.json().id);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Rechazar solicitud de combustible",
@@ -1227,7 +2014,7 @@
                   "variable": [
                     {
                       "key": "requestId",
-                      "value": "5101",
+                      "value": "{{fuelRequestId}}",
                       "description": "Identificador de la solicitud de combustible."
                     }
                   ]
@@ -1270,9 +2057,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments",
+              "raw": "{{paymentUrl}}/api/v1/payments",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -1282,7 +2069,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"orderId\": 4101,\n  \"companyId\": 101,\n  \"amount\": 4800,\n  \"paymentMethod\": \"BANK_TRANSFER\"\n}",
+              "raw": "{\n  \"orderId\": {{fuelOrderId}},\n  \"companyId\": {{iamBuyerCompanyId}},\n  \"amount\": 4800,\n  \"paymentMethod\": \"BANK_TRANSFER\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1291,7 +2078,21 @@
             },
             "description": "Crea un pago PENDING para el pedido, empresa compradora, importe y método indicados. Rechaza un segundo pago para el mismo pedido."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Payment is registered\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"paymentId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Completar pago",
@@ -1310,9 +2111,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/:paymentId/complete",
+              "raw": "{{paymentUrl}}/api/v1/payments/:paymentId/complete",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -1324,7 +2125,7 @@
               "variable": [
                 {
                   "key": "paymentId",
-                  "value": "6101",
+                  "value": "{{paymentId}}",
                   "description": "Identificador del pago."
                 }
               ]
@@ -1354,9 +2155,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/:paymentId/refund",
+              "raw": "{{paymentUrl}}/api/v1/payments/:paymentId/refund",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -1368,7 +2169,7 @@
               "variable": [
                 {
                   "key": "paymentId",
-                  "value": "6101",
+                  "value": "{{paymentId}}",
                   "description": "Identificador del pago."
                 }
               ]
@@ -1389,9 +2190,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/:paymentId/fail",
+              "raw": "{{paymentUrl}}/api/v1/payments/:paymentId/fail",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -1403,7 +2204,7 @@
               "variable": [
                 {
                   "key": "paymentId",
-                  "value": "6101",
+                  "value": "{{paymentId}}",
                   "description": "Identificador del pago."
                 }
               ]
@@ -1424,9 +2225,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments",
+              "raw": "{{paymentUrl}}/api/v1/payments",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -1450,9 +2251,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/:paymentId",
+              "raw": "{{paymentUrl}}/api/v1/payments/:paymentId",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -1463,7 +2264,7 @@
               "variable": [
                 {
                   "key": "paymentId",
-                  "value": "6101",
+                  "value": "{{paymentId}}",
                   "description": "Identificador del pago."
                 }
               ]
@@ -1484,9 +2285,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/order/:orderId",
+              "raw": "{{paymentUrl}}/api/v1/payments/order/:orderId",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -1498,7 +2299,7 @@
               "variable": [
                 {
                   "key": "orderId",
-                  "value": "4101",
+                  "value": "{{fuelOrderId}}",
                   "description": "Identificador del pedido de combustible."
                 }
               ]
@@ -1519,9 +2320,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/company/:companyId",
+              "raw": "{{paymentUrl}}/api/v1/payments/company/:companyId",
               "host": [
-                "{{baseUrl}}"
+                "{{paymentUrl}}"
               ],
               "path": [
                 "api",
@@ -1533,7 +2334,7 @@
               "variable": [
                 {
                   "key": "companyId",
-                  "value": "101",
+                  "value": "{{iamBuyerCompanyId}}",
                   "description": "Identificador de la empresa compradora."
                 }
               ]
@@ -1565,9 +2366,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1577,7 +2378,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"orderId\": 4101,\n  \"providerId\": 202,\n  \"driverId\": 801,\n  \"vehicleId\": 901,\n  \"scheduledDate\": \"2026-10-15\",\n  \"notes\": \"Entregar Diesel B5 en el tanque de la obra; coordinar con el supervisor.\"\n}",
+              "raw": "{\n  \"orderId\": {{fuelOrderId}},\n  \"providerId\": {{iamProviderCompanyId}},\n  \"driverId\": {{driverId}},\n  \"vehicleId\": {{vehicleId}},\n  \"scheduledDate\": \"{{futureDate}}\",\n  \"notes\": \"Entregar Diesel B5 en el tanque de la obra; coordinar con el supervisor.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1586,7 +2387,21 @@
             },
             "description": "Programa la entrega del pedido y asigna un conductor y vehículo del proveedor. Comprueba disponibilidad, capacidad, stock y ausencia de otra entrega para el pedido."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Delivery is scheduled\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"deliveryId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Despachar entrega",
@@ -1600,9 +2415,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/:deliveryId/dispatch",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/:deliveryId/dispatch",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1614,7 +2429,7 @@
               "variable": [
                 {
                   "key": "deliveryId",
-                  "value": "7101",
+                  "value": "{{deliveryId}}",
                   "description": "Identificador de la entrega."
                 }
               ]
@@ -1635,9 +2450,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/:deliveryId/complete",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/:deliveryId/complete",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1649,7 +2464,7 @@
               "variable": [
                 {
                   "key": "deliveryId",
-                  "value": "7101",
+                  "value": "{{deliveryId}}",
                   "description": "Identificador de la entrega."
                 }
               ]
@@ -1675,9 +2490,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/:deliveryId/fail",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/:deliveryId/fail",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1689,7 +2504,7 @@
               "variable": [
                 {
                   "key": "deliveryId",
-                  "value": "7101",
+                  "value": "{{deliveryId}}",
                   "description": "Identificador de la entrega."
                 }
               ]
@@ -1719,9 +2534,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1745,9 +2560,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/provider/:providerId",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/provider/:providerId",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1759,7 +2574,7 @@
               "variable": [
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{iamProviderCompanyId}}",
                   "description": "Identificador de la empresa proveedora."
                 }
               ]
@@ -1780,9 +2595,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/:deliveryId",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/:deliveryId",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1793,7 +2608,7 @@
               "variable": [
                 {
                   "key": "deliveryId",
-                  "value": "7101",
+                  "value": "{{deliveryId}}",
                   "description": "Identificador de la entrega."
                 }
               ]
@@ -1814,9 +2629,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/deliveries/order/:orderId",
+              "raw": "{{fulfillmentUrl}}/api/v1/deliveries/order/:orderId",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1828,7 +2643,7 @@
               "variable": [
                 {
                   "key": "orderId",
-                  "value": "4101",
+                  "value": "{{fuelOrderId}}",
                   "description": "Identificador del pedido de combustible."
                 }
               ]
@@ -1855,9 +2670,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles?providerId=202",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles?providerId={{iamProviderCompanyId}}",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1867,7 +2682,7 @@
               "query": [
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{iamProviderCompanyId}}",
                   "description": "Filtro obligatorio por empresa proveedora."
                 }
               ]
@@ -1888,9 +2703,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1901,7 +2716,7 @@
               "variable": [
                 {
                   "key": "id",
-                  "value": "901",
+                  "value": "{{vehicleId}}",
                   "description": "Identificador del vehículo."
                 }
               ]
@@ -1927,9 +2742,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1939,7 +2754,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"providerId\": 202,\n  \"licensePlate\": \"BFG-482\",\n  \"brand\": \"Volvo\",\n  \"model\": \"FM 460 Cisterna\",\n  \"capacity\": 12000,\n  \"unit\": \"L\",\n  \"status\": \"AVAILABLE\"\n}",
+              "raw": "{\n  \"providerId\": {{iamProviderCompanyId}},\n  \"licensePlate\": \"BFG-482\",\n  \"brand\": \"Volvo\",\n  \"model\": \"FM 460 Cisterna\",\n  \"capacity\": 12000,\n  \"unit\": \"L\",\n  \"status\": \"AVAILABLE\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1948,7 +2763,21 @@
             },
             "description": "Registra un vehículo del proveedor. Si status está vacío usa AVAILABLE. Si unit no está indicado usa LITERS."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Vehicle is registered\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"vehicleId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Actualizar vehículo",
@@ -1967,9 +2796,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -1980,14 +2809,14 @@
               "variable": [
                 {
                   "key": "id",
-                  "value": "901",
+                  "value": "{{vehicleId}}",
                   "description": "Identificador del vehículo."
                 }
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"providerId\": 202,\n  \"licensePlate\": \"BFG-482\",\n  \"brand\": \"Volvo\",\n  \"model\": \"FM 460 Cisterna\",\n  \"capacity\": 12000,\n  \"unit\": \"L\",\n  \"status\": \"AVAILABLE\"\n}",
+              "raw": "{\n  \"providerId\": {{iamProviderCompanyId}},\n  \"licensePlate\": \"BFG-482\",\n  \"brand\": \"Volvo\",\n  \"model\": \"FM 460 Cisterna\",\n  \"capacity\": 12000,\n  \"unit\": \"L\",\n  \"status\": \"AVAILABLE\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2010,9 +2839,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/vehicles/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/vehicles/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2023,7 +2852,7 @@
               "variable": [
                 {
                   "key": "id",
-                  "value": "901",
+                  "value": "{{vehicleId}}",
                   "description": "Identificador del vehículo."
                 }
               ]
@@ -2050,9 +2879,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers?providerId=202",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers?providerId={{iamProviderCompanyId}}",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2062,7 +2891,7 @@
               "query": [
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{iamProviderCompanyId}}",
                   "description": "Filtro obligatorio por empresa proveedora."
                 }
               ]
@@ -2083,9 +2912,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2096,7 +2925,7 @@
               "variable": [
                 {
                   "key": "id",
-                  "value": "801",
+                  "value": "{{driverId}}",
                   "description": "Identificador del conductor."
                 }
               ]
@@ -2122,9 +2951,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2134,7 +2963,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"providerId\": 202,\n  \"firstName\": \"Carlos\",\n  \"lastName\": \"Quispe\",\n  \"licenseNumber\": \"Q45892176\",\n  \"phoneNumber\": \"+51987654321\",\n  \"email\": \"carlos.quispe@andina-combustibles.example\",\n  \"status\": \"AVAILABLE\"\n}",
+              "raw": "{\n  \"providerId\": {{iamProviderCompanyId}},\n  \"firstName\": \"Carlos\",\n  \"lastName\": \"Quispe\",\n  \"licenseNumber\": \"Q45892176\",\n  \"phoneNumber\": \"+51987654321\",\n  \"email\": \"carlos.quispe@andina-combustibles.example\",\n  \"status\": \"AVAILABLE\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2143,7 +2972,21 @@
             },
             "description": "Registra un conductor del proveedor. Si status está vacío usa AVAILABLE."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Driver is registered\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"driverId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Actualizar conductor",
@@ -2162,9 +3005,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2175,14 +3018,14 @@
               "variable": [
                 {
                   "key": "id",
-                  "value": "801",
+                  "value": "{{driverId}}",
                   "description": "Identificador del conductor."
                 }
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"providerId\": 202,\n  \"firstName\": \"Carlos\",\n  \"lastName\": \"Quispe\",\n  \"licenseNumber\": \"Q45892176\",\n  \"phoneNumber\": \"+51987654321\",\n  \"email\": \"carlos.quispe@andina-combustibles.example\",\n  \"status\": \"AVAILABLE\"\n}",
+              "raw": "{\n  \"providerId\": {{iamProviderCompanyId}},\n  \"firstName\": \"Carlos\",\n  \"lastName\": \"Quispe\",\n  \"licenseNumber\": \"Q45892176\",\n  \"phoneNumber\": \"+51987654321\",\n  \"email\": \"carlos.quispe@andina-combustibles.example\",\n  \"status\": \"AVAILABLE\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2205,9 +3048,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/drivers/:id",
+              "raw": "{{fulfillmentUrl}}/api/v1/drivers/:id",
               "host": [
-                "{{baseUrl}}"
+                "{{fulfillmentUrl}}"
               ],
               "path": [
                 "api",
@@ -2218,7 +3061,7 @@
               "variable": [
                 {
                   "key": "id",
-                  "value": "801",
+                  "value": "{{driverId}}",
                   "description": "Identificador del conductor."
                 }
               ]
@@ -2231,7 +3074,7 @@
     },
     {
       "name": "Fuel Products (Inventory gateway)",
-      "description": "Gateway del monolito hacia el microservicio Inventory.",
+      "description": "El API Gateway enruta estas peticiones al microservicio Inventory.",
       "item": [
         {
           "name": "Listar productos de combustible",
@@ -2284,7 +3127,7 @@
               "variable": [
                 {
                   "key": "fuelProductId",
-                  "value": "303",
+                  "value": "{{fuelProductId}}",
                   "description": "Identificador del producto de combustible."
                 }
               ]
@@ -2319,7 +3162,7 @@
               "variable": [
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{iamProviderCompanyId}}",
                   "description": "Identificador de la empresa proveedora."
                 }
               ]
@@ -2357,7 +3200,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Diésel B5\",\n  \"fuelType\": \"DIESEL\",\n  \"pricePerUnit\": 16.5,\n  \"unit\": \"GAL\",\n  \"availableStock\": 1000,\n  \"capacity\": 20000,\n  \"providerId\": 202,\n  \"active\": true\n}",
+              "raw": "{\n  \"name\": \"Diésel B5\",\n  \"fuelType\": \"DIESEL\",\n  \"pricePerUnit\": 16.5,\n  \"unit\": \"GAL\",\n  \"availableStock\": 1000,\n  \"capacity\": 20000,\n  \"providerId\": {{iamProviderCompanyId}},\n  \"active\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2366,7 +3209,21 @@
             },
             "description": "Reenvía al microservicio Inventory el registro de un producto con precio, unidad, stock y capacidad."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Fuel product is registered\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"fuelProductId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Actualizar stock",
@@ -2399,7 +3256,7 @@
               "variable": [
                 {
                   "key": "fuelProductId",
-                  "value": "303",
+                  "value": "{{fuelProductId}}",
                   "description": "Identificador del producto de combustible."
                 }
               ]
@@ -2447,7 +3304,7 @@
               "variable": [
                 {
                   "key": "fuelProductId",
-                  "value": "303",
+                  "value": "{{fuelProductId}}",
                   "description": "Identificador del producto de combustible."
                 }
               ]
@@ -2490,7 +3347,7 @@
               "variable": [
                 {
                   "key": "fuelProductId",
-                  "value": "303",
+                  "value": "{{fuelProductId}}",
                   "description": "Identificador del producto de combustible."
                 }
               ]
@@ -2503,7 +3360,7 @@
     },
     {
       "name": "Equipment (Equipment gateway)",
-      "description": "Gateway del monolito hacia el microservicio Equipment.",
+      "description": "El API Gateway enruta estas peticiones al microservicio Equipment.",
       "item": [
         {
           "name": "Listar equipos",
@@ -2556,7 +3413,7 @@
               "variable": [
                 {
                   "key": "equipmentId",
-                  "value": "305",
+                  "value": "{{equipmentId}}",
                   "description": "Identificador del equipo."
                 }
               ]
@@ -2591,7 +3448,7 @@
               "variable": [
                 {
                   "key": "companyId",
-                  "value": "101",
+                  "value": "{{iamBuyerCompanyId}}",
                   "description": "Identificador de la empresa compradora."
                 }
               ]
@@ -2629,7 +3486,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Excavadora Caterpillar 320\",\n  \"equipmentType\": \"EXCAVATOR\",\n  \"licensePlate\": \"EQ-320-LIM\",\n  \"fuelType\": \"DIESEL\",\n  \"tankCapacity\": 400,\n  \"currentLevel\": 80,\n  \"location\": \"Obra Villa El Salvador, Lima\",\n  \"status\": \"ACTIVE\",\n  \"autoRefill\": true,\n  \"refillThreshold\": 25,\n  \"lastRefillDate\": \"2026-10-08\",\n  \"companyId\": 101,\n  \"favoriteProviderId\": 202\n}",
+              "raw": "{\n  \"name\": \"Excavadora Caterpillar 320\",\n  \"equipmentType\": \"EXCAVATOR\",\n  \"licensePlate\": \"EQ-320-LIM\",\n  \"fuelType\": \"DIESEL\",\n  \"tankCapacity\": 400,\n  \"currentLevel\": 80,\n  \"location\": \"Obra Villa El Salvador, Lima\",\n  \"status\": \"ACTIVE\",\n  \"autoRefill\": true,\n  \"refillThreshold\": 25,\n  \"lastRefillDate\": \"2026-10-08\",\n  \"companyId\": {{iamBuyerCompanyId}},\n  \"favoriteProviderId\": {{iamProviderCompanyId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2638,7 +3495,21 @@
             },
             "description": "Reenvía al microservicio Equipment el registro de un equipo de la empresa compradora."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Equipment is registered\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"equipmentId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Actualizar equipo",
@@ -2671,14 +3542,14 @@
               "variable": [
                 {
                   "key": "equipmentId",
-                  "value": "305",
+                  "value": "{{equipmentId}}",
                   "description": "Identificador del equipo."
                 }
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Excavadora Caterpillar 320\",\n  \"equipmentType\": \"EXCAVATOR\",\n  \"licensePlate\": \"EQ-320-LIM\",\n  \"fuelType\": \"DIESEL\",\n  \"tankCapacity\": 400,\n  \"currentLevel\": 80,\n  \"location\": \"Obra Villa El Salvador, Lima\",\n  \"status\": \"ACTIVE\",\n  \"autoRefill\": true,\n  \"refillThreshold\": 25,\n  \"lastRefillDate\": \"2026-10-08\",\n  \"favoriteProviderId\": 202\n}",
+              "raw": "{\n  \"name\": \"Excavadora Caterpillar 320\",\n  \"equipmentType\": \"EXCAVATOR\",\n  \"licensePlate\": \"EQ-320-LIM\",\n  \"fuelType\": \"DIESEL\",\n  \"tankCapacity\": 400,\n  \"currentLevel\": 80,\n  \"location\": \"Obra Villa El Salvador, Lima\",\n  \"status\": \"ACTIVE\",\n  \"autoRefill\": true,\n  \"refillThreshold\": 25,\n  \"lastRefillDate\": \"2026-10-08\",\n  \"favoriteProviderId\": {{iamProviderCompanyId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2720,14 +3591,14 @@
               "variable": [
                 {
                   "key": "equipmentId",
-                  "value": "305",
+                  "value": "{{equipmentId}}",
                   "description": "Identificador del equipo."
                 }
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"providerId\": 202\n}",
+              "raw": "{\n  \"providerId\": {{iamProviderCompanyId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2769,7 +3640,7 @@
               "variable": [
                 {
                   "key": "equipmentId",
-                  "value": "305",
+                  "value": "{{equipmentId}}",
                   "description": "Identificador del equipo."
                 }
               ]
@@ -2812,7 +3683,7 @@
               "variable": [
                 {
                   "key": "equipmentId",
-                  "value": "305",
+                  "value": "{{equipmentId}}",
                   "description": "Identificador del equipo."
                 }
               ]
@@ -2825,7 +3696,7 @@
     },
     {
       "name": "Provider Ratings (Catalog gateway)",
-      "description": "Gateway del monolito hacia el microservicio Catalog.",
+      "description": "El API Gateway enruta estas peticiones al microservicio Catalog.",
       "item": [
         {
           "name": "Listar calificaciones de proveedores",
@@ -2839,7 +3710,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/provider-ratings?companyId=101",
+              "raw": "{{baseUrl}}/api/v1/provider-ratings?companyId={{iamBuyerCompanyId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -2851,12 +3722,12 @@
               "query": [
                 {
                   "key": "companyId",
-                  "value": "101",
+                  "value": "{{iamBuyerCompanyId}}",
                   "description": "Filtro opcional por empresa compradora."
                 },
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{iamProviderCompanyId}}",
                   "description": "Filtro opcional por empresa proveedora.",
                   "disabled": true
                 }
@@ -2895,7 +3766,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"companyId\": 101,\n  \"providerId\": 202,\n  \"rating\": 5\n}",
+              "raw": "{\n  \"companyId\": {{iamBuyerCompanyId}},\n  \"providerId\": {{iamProviderCompanyId}},\n  \"rating\": 5\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2904,7 +3775,21 @@
             },
             "description": "Reenvía el JWT y la calificación al microservicio Catalog. rating debe ser un entero de 1 a 5; companyId y providerId identifican empresas existentes. Conserva los errores del servicio."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Provider rating is created\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.environment.set(\"ratingId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Actualizar calificación",
@@ -2936,14 +3821,14 @@
               "variable": [
                 {
                   "key": "id",
-                  "value": "1201",
+                  "value": "{{ratingId}}",
                   "description": "Identificador del calificación."
                 }
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"companyId\": 101,\n  \"providerId\": 202,\n  \"rating\": 4\n}",
+              "raw": "{\n  \"companyId\": {{iamBuyerCompanyId}},\n  \"providerId\": {{iamProviderCompanyId}},\n  \"rating\": 4\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2958,7 +3843,7 @@
     },
     {
       "name": "Analytics (Reporting gateway)",
-      "description": "Gateway del monolito hacia el microservicio Reporting.",
+      "description": "El API Gateway enruta estas peticiones al microservicio Reporting.",
       "item": [
         {
           "name": "Consultar KPIs de la plataforma",
@@ -3013,7 +3898,7 @@
               "variable": [
                 {
                   "key": "providerId",
-                  "value": "202",
+                  "value": "{{iamProviderCompanyId}}",
                   "description": "Identificador de la empresa proveedora."
                 }
               ]
@@ -3048,7 +3933,7 @@
               "variable": [
                 {
                   "key": "companyId",
-                  "value": "101",
+                  "value": "{{iamBuyerCompanyId}}",
                   "description": "Identificador de la empresa compradora."
                 }
               ]
@@ -3099,10 +3984,26 @@
       ]
     }
   ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Fecha de entrega/programación siempre futura: hoy + 30 días (YYYY-MM-DD).",
+          "pm.variables.set(\"futureDate\", new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));"
+        ]
+      }
+    }
+  ],
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8080"
+    },
+    {
+      "key": "iamUrl",
+      "value": "http://localhost:8089"
     }
   ]
 }

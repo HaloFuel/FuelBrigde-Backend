@@ -33,6 +33,7 @@ public class CucumberSpringConfiguration {
                 exchange.sendResponseHeaders(path.endsWith("/99") ? 404 : 200, -1);
                 exchange.close();
             });
+            FuelOrdersStub.register(server);
             server.start();
             return server;
         } catch (IOException ex) {

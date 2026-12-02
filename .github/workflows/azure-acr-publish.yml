@@ -14,7 +14,6 @@ on:
         required: true
         type: choice
         options:
-          - platform
           - catalog
           - notification
           - reporting
@@ -22,6 +21,9 @@ on:
           - inventory
           - payment
           - fulfillment
+          - ordering
+          - iam
+          - gateway
 
 permissions:
   contents: read
@@ -40,13 +42,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          test -f Dockerfile
-
-          for service in catalog notification reporting equipment inventory payment fulfillment; do
+           for service in catalog notification reporting equipment inventory payment fulfillment ordering iam; do
             test -f "fuelbridge-${service}-service/Dockerfile"
           done
+          test -f "fuelbridge-api-gateway/Dockerfile"
 
-          echo "All eight Dockerfile paths are valid."
+          echo "Service and Gateway Dockerfile paths are valid."
           echo "No Azure resources were changed."
 
   publish:
@@ -73,10 +74,10 @@ jobs:
           set -euo pipefail
 
           case "$SERVICE" in
-            platform)
-              FILE="Dockerfile"
+            gateway)
+              FILE="fuelbridge-api-gateway/Dockerfile"
               ;;
-            catalog|notification|reporting|equipment|inventory|payment|fulfillment)
+             catalog|notification|reporting|equipment|inventory|payment|fulfillment|ordering|iam)
               FILE="fuelbridge-${SERVICE}-service/Dockerfile"
               ;;
             *)

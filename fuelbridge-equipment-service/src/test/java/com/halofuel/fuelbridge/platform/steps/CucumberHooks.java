@@ -15,5 +15,6 @@ public class CucumberHooks {
     @Before
     public void clearEquipment() {
         equipment.deleteAll();
+        FuelOrdersStub.reset();
     }
 }

@@ -3,6 +3,7 @@ package com.halofuel.fuelbridge.platform.equipment.application.internal.commands
 import com.halofuel.fuelbridge.platform.equipment.application.commandservices.EquipmentCommandService;
 import com.halofuel.fuelbridge.platform.equipment.domain.model.aggregates.Equipment;
 import com.halofuel.fuelbridge.platform.equipment.domain.model.commands.CreateEquipmentCommand;
+import com.halofuel.fuelbridge.platform.equipment.application.outboundservices.EquipmentOrders;
 import com.halofuel.fuelbridge.platform.equipment.domain.model.commands.DeleteEquipmentCommand;
 import com.halofuel.fuelbridge.platform.equipment.domain.model.commands.ReceiveFuelCommand;
 import com.halofuel.fuelbridge.platform.equipment.domain.model.commands.UpdateEquipmentCommand;
@@ -15,9 +16,12 @@ import org.springframework.stereotype.Service;
 public class EquipmentCommandServiceImpl implements EquipmentCommandService {
 
     private final EquipmentRepository equipmentRepository;
+    private final EquipmentOrders equipmentOrders;
 
-    public EquipmentCommandServiceImpl(EquipmentRepository equipmentRepository) {
+    public EquipmentCommandServiceImpl(EquipmentRepository equipmentRepository,
+                                       EquipmentOrders equipmentOrders) {
         this.equipmentRepository = equipmentRepository;
+        this.equipmentOrders = equipmentOrders;
     }
 
     @Override
@@ -57,8 +61,14 @@ public class EquipmentCommandServiceImpl implements EquipmentCommandService {
 
     @Override
     public Result<Long, ApplicationError> handle(DeleteEquipmentCommand command) {
-        if (!equipmentRepository.existsById(command.equipmentId())) {
+        var existing = equipmentRepository.findById(command.equipmentId());
+        if (existing.isEmpty()) {
             return Result.failure(ApplicationError.notFound("Equipment", command.equipmentId().toString()));
+        }
+        // TS-25 Scenario 3: equipment still referenced by an open fuel order cannot be deleted.
+        if (equipmentOrders.hasActiveOrders(existing.get().getCompanyId(), command.equipmentId())) {
+            return Result.failure(ApplicationError.conflict("Equipment",
+                    "Equipment %d has active fuel orders and cannot be deleted".formatted(command.equipmentId())));
         }
         equipmentRepository.deleteById(command.equipmentId());
         return Result.success(command.equipmentId());
