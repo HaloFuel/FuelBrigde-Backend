@@ -6,11 +6,7 @@ on:
       - develop
     paths:
       - ".github/workflows/azure-image-validation.yml"
-      - "Dockerfile"
       - ".dockerignore"
-      - "pom.xml"
-      - ".mvn/**"
-      - "mvnw"
       - "fuelbridge-*/**"
 
   workflow_dispatch:
@@ -28,9 +24,6 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - service: platform
-            dockerfile: ./Dockerfile
-
           - service: catalog
             dockerfile: ./fuelbridge-catalog-service/Dockerfile
 

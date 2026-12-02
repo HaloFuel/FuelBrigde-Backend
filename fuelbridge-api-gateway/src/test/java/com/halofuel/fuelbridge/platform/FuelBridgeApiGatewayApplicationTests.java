@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest(properties = {
-    "PLATFORM_SERVICE_URL=http://localhost:9999",
     "ORDERING_SERVICE_URL=http://localhost:9999",
     "INVENTORY_SERVICE_URL=http://localhost:9999",
     "CATALOG_SERVICE_URL=http://localhost:9999",

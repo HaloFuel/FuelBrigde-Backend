@@ -25,7 +25,6 @@ echo "==> Building and starting the full docker-compose stack"
 docker compose up -d --build
 
 declare -A APP_SERVICE_PORTS=(
-  [platform]=8080
   [catalog]=8081
   [notification]=8082
   [reporting]=8083
@@ -87,7 +86,22 @@ for name in "${!APP_SERVICE_PORTS[@]}"; do
   wait_for_app_ready "$name" "${APP_SERVICE_PORTS[$name]}"
 done
 
-echo "==> All $(( ${#APP_SERVICE_PORTS[@]} + 1 )) containers (mysql + ${#APP_SERVICE_PORTS[@]} services) are up and responding"
+# The API Gateway has no /api-docs of its own: it is ready once it answers a routed path (any HTTP
+# status, 401 included, means it is up and forwarding).
+GATEWAY_PORT=8090
+elapsed=0
+echo "==> Waiting for gateway (port $GATEWAY_PORT) to accept requests"
+until [[ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:${GATEWAY_PORT}/api/v1/fuel-products" 2>/dev/null)" != "000" ]]; do
+  if (( elapsed >= POLL_TIMEOUT )); then
+    echo "ERROR: gateway did not become ready within ${POLL_TIMEOUT}s" >&2
+    exit 1
+  fi
+  sleep "$POLL_INTERVAL"
+  elapsed=$(( elapsed + POLL_INTERVAL ))
+done
+echo "    gateway is ready"
+
+echo "==> All $(( ${#APP_SERVICE_PORTS[@]} + 2 )) containers (mysql + ${#APP_SERVICE_PORTS[@]} services + gateway) are up and responding"
 
 if ! command -v newman >/dev/null 2>&1; then
   echo "==> newman not found, installing globally"
