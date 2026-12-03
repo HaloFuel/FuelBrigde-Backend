@@ -6,15 +6,20 @@ import com.halofuel.fuelbridge.platform.inventory.domain.model.aggregates.FuelPr
 import com.halofuel.fuelbridge.platform.inventory.domain.model.commands.CreateFuelProductCommand;
 import com.halofuel.fuelbridge.platform.inventory.domain.model.valueobjects.FuelType;
 import com.halofuel.fuelbridge.platform.inventory.domain.repositories.FuelProductRepository;
+import com.halofuel.fuelbridge.platform.inventory.infrastructure.security.authorization.model.OwnedUserDetails;
 
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.When;
 import io.cucumber.java.en.Then;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,6 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -40,6 +46,13 @@ public class FuelProductInventorySteps {
     private FuelProduct product;
     private MvcResult response;
     private String productName;
+
+    /** Simulates a user token's role and providerId claims, as the real filter would set them. */
+    private static RequestPostProcessor asProvider(long providerId) {
+        var principal = new OwnedUserDetails("provider",
+                List.of(new SimpleGrantedAuthority("ROLE_PROVIDER")), null, providerId);
+        return authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+    }
 
     @Given("a valid new fuel product for inventory testing")
     public void aValidNewFuelProductForInventoryTesting() {
@@ -64,7 +77,7 @@ public class FuelProductInventorySteps {
 
         response = mockMvc.perform(
                 post("/api/v1/fuel-products")
-                        .with(user("provider"))
+                        .with(asProvider(202L))
                         .contentType(APPLICATION_JSON)
                         .content(body)
         ).andReturn();
@@ -106,7 +119,8 @@ public class FuelProductInventorySteps {
                 stock,
                 2000.0,
                 202L,
-                true
+                true,
+                202L
         );
 
         product = fuelProductRepository.save(
@@ -127,7 +141,7 @@ public class FuelProductInventorySteps {
         response = mockMvc.perform(
                 post("/api/v1/fuel-products/"
                         + product.getId() + "/update-stock")
-                        .with(user("provider"))
+                        .with(asProvider(202L))
                         .contentType(APPLICATION_JSON)
                         .content(body)
         ).andReturn();
@@ -163,7 +177,7 @@ public void theProviderUpdatesInventoryStockWithNonNumericValue()
     response = mockMvc.perform(
             post("/api/v1/fuel-products/"
                     + product.getId() + "/update-stock")
-                    .with(user("provider"))
+                    .with(asProvider(202L))
                     .contentType(APPLICATION_JSON)
                     .content(body)
     ).andReturn();
@@ -193,7 +207,7 @@ public void theProviderUpdatesMissingInventoryProduct(int productId)
 
     response = mockMvc.perform(
             put("/api/v1/fuel-products/" + productId)
-                    .with(user("provider"))
+                    .with(asProvider(202L))
                     .contentType(APPLICATION_JSON)
                     .content(body)
     ).andReturn();
@@ -205,7 +219,7 @@ public void theProviderDeletesMissingInventoryProduct(int productId)
 
     response = mockMvc.perform(
             delete("/api/v1/fuel-products/" + productId)
-                    .with(user("provider"))
+                    .with(asProvider(202L))
     ).andReturn();
 }
 
@@ -263,7 +277,8 @@ public void anotherInventoryProductBelongsToProvider(int providerId) {
             500.0,
             2000.0,
             (long) providerId,
-            true
+            true,
+            (long) providerId
     );
 
     var otherProduct = fuelProductRepository.save(
@@ -398,7 +413,7 @@ public void providerUpdatesCompleteInventoryProduct()
 
     response = mockMvc.perform(
             put("/api/v1/fuel-products/" + product.getId())
-                    .with(user("provider"))
+                    .with(asProvider(202L))
                     .contentType(APPLICATION_JSON)
                     .content(body)
     ).andReturn();
@@ -433,7 +448,7 @@ public void providerDeletesRegisteredInventoryProduct()
 
     response = mockMvc.perform(
             delete("/api/v1/fuel-products/" + product.getId())
-                    .with(user("provider"))
+                    .with(asProvider(202L))
     ).andReturn();
 }
 

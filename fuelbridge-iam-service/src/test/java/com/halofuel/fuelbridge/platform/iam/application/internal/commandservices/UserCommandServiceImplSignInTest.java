@@ -60,12 +60,12 @@ class UserCommandServiceImplSignInTest {
         var stored = new User("existe@empresa.example", "hash");
         when(userRepository.findByUsername("existe@empresa.example")).thenReturn(Optional.of(stored));
         when(hashingService.matches("correcta", "hash")).thenReturn(true);
-        when(tokenService.generateToken("existe@empresa.example")).thenReturn("jwt");
+        when(tokenService.generateToken("existe@empresa.example", java.util.List.of(), null, null)).thenReturn("jwt");
 
         var result = service.handle(new SignInCommand("existe@empresa.example", "correcta"));
 
         assertThat(result.isSuccess()).isTrue();
         assertThat(result.toOptional().orElseThrow().getRight()).isEqualTo("jwt");
-        verify(tokenService).generateToken("existe@empresa.example");
+        verify(tokenService).generateToken("existe@empresa.example", java.util.List.of(), null, null);
     }
 }

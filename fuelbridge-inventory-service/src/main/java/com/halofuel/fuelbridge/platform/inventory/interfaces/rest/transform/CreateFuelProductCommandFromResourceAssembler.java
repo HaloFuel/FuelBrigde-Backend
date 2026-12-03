@@ -8,9 +8,10 @@ public final class CreateFuelProductCommandFromResourceAssembler {
     private CreateFuelProductCommandFromResourceAssembler() {
     }
 
-    public static CreateFuelProductCommand toCommandFromResource(CreateFuelProductResource resource) {
+    public static CreateFuelProductCommand toCommandFromResource(CreateFuelProductResource resource,
+                                                                  Long authenticatedProviderId) {
         return new CreateFuelProductCommand(resource.name(), resource.fuelType(), resource.pricePerUnit(),
                 resource.unit(), resource.availableStock(), resource.capacity(), resource.providerId(),
-                resource.active());
+                resource.active(), authenticatedProviderId);
     }
 }

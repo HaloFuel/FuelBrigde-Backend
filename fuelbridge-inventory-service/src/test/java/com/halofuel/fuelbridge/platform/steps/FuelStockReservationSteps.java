@@ -32,7 +32,7 @@ public class FuelStockReservationSteps {
     @Given("a fuel product with {int} units of available stock")
     public void aFuelProductWithUnitsOfAvailableStock(int stock) {
         product = fuelProductRepository.save(new FuelProduct(new CreateFuelProductCommand(
-                "Diesel B5 reserva", FuelType.DIESEL, 16.0, "GAL", (double) stock, 20000.0, 202L, true)));
+                "Diesel B5 reserva", FuelType.DIESEL, 16.0, "GAL", (double) stock, 20000.0, 202L, true, 202L)));
     }
 
     @When("{int} units are reserved for a delivery")

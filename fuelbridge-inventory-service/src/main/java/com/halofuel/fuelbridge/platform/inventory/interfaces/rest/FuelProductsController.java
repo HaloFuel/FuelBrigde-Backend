@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 import com.halofuel.fuelbridge.platform.inventory.application.commandservices.FuelProductCommandService;
 import com.halofuel.fuelbridge.platform.inventory.application.queryservices.FuelProductQueryService;
+import com.halofuel.fuelbridge.platform.inventory.infrastructure.security.authorization.model.OwnedUserDetails;
 import com.halofuel.fuelbridge.platform.inventory.domain.model.commands.DeleteFuelProductCommand;
 import com.halofuel.fuelbridge.platform.inventory.domain.model.commands.ReleaseFuelStockCommand;
 import com.halofuel.fuelbridge.platform.inventory.domain.model.commands.ReserveFuelStockCommand;
@@ -33,6 +34,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -68,8 +71,9 @@ public class FuelProductsController {
         @ApiResponse(responseCode = "500", description = "Error al procesar la solicitud o acceder a la persistencia; puede incluir una transición de estado no permitida.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "No se pudo completar la operación: registrar producto de combustible", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: registrar producto de combustible\",\"details\":\"Ocurrió un error al procesar los datos de producto de combustible en FuelBridge.\"}")))
     })
     @PostMapping
+    @PreAuthorize("hasRole('PROVIDER')")
     public ResponseEntity<?> createFuelProduct(@RequestBody CreateFuelProductResource resource) {
-        var command = CreateFuelProductCommandFromResourceAssembler.toCommandFromResource(resource);
+        var command = CreateFuelProductCommandFromResourceAssembler.toCommandFromResource(resource, authenticatedProviderId());
         var result = fuelProductCommandService.handle(command);
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
@@ -98,9 +102,11 @@ public class FuelProductsController {
         @ApiResponse(responseCode = "500", description = "Error al procesar la solicitud o acceder a la persistencia; puede incluir una transición de estado no permitida.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "No se pudo completar la operación: actualizar stock de combustible", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: actualizar stock de combustible\",\"details\":\"Ocurrió un error al procesar los datos de producto de combustible en FuelBridge.\"}")))
     })
     @PostMapping("/{fuelProductId}/update-stock")
+    @PreAuthorize("hasRole('PROVIDER')")
     public ResponseEntity<?> updateStock(@PathVariable Long fuelProductId,
                                          @RequestBody UpdateFuelProductStockResource resource) {
-        var command = UpdateFuelProductStockCommandFromResourceAssembler.toCommandFromResource(fuelProductId, resource);
+        var command = UpdateFuelProductStockCommandFromResourceAssembler.toCommandFromResource(
+                fuelProductId, resource, authenticatedProviderId());
         var result = fuelProductCommandService.handle(command);
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
@@ -193,9 +199,11 @@ public class FuelProductsController {
         @ApiResponse(responseCode = "500", description = "Error al procesar la solicitud o acceder a la persistencia; puede incluir una transición de estado no permitida.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "No se pudo completar la operación: actualizar producto de combustible", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: actualizar producto de combustible\",\"details\":\"Ocurrió un error al procesar los datos de producto de combustible en FuelBridge.\"}")))
     })
     @PutMapping("/{fuelProductId}")
+    @PreAuthorize("hasRole('PROVIDER')")
     public ResponseEntity<?> updateFuelProduct(@PathVariable Long fuelProductId,
                                                @RequestBody UpdateFuelProductResource resource) {
-        var command = UpdateFuelProductCommandFromResourceAssembler.toCommandFromResource(fuelProductId, resource);
+        var command = UpdateFuelProductCommandFromResourceAssembler.toCommandFromResource(
+                fuelProductId, resource, authenticatedProviderId());
         var result = fuelProductCommandService.handle(command);
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
@@ -221,12 +229,20 @@ public class FuelProductsController {
         @ApiResponse(responseCode = "500", description = "Error al procesar la solicitud o acceder a la persistencia; puede incluir una transición de estado no permitida.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", summary = "No se pudo completar la operación: eliminar producto de combustible", description = "Ejemplo de error con la estructura ErrorResource (code, message, details).", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: eliminar producto de combustible\",\"details\":\"Ocurrió un error al procesar los datos de producto de combustible en FuelBridge.\"}")))
     })
     @DeleteMapping("/{fuelProductId}")
+    @PreAuthorize("hasRole('PROVIDER')")
     public ResponseEntity<?> deleteFuelProduct(@PathVariable Long fuelProductId) {
-        var result = fuelProductCommandService.handle(new DeleteFuelProductCommand(fuelProductId));
+        var result = fuelProductCommandService.handle(
+                new DeleteFuelProductCommand(fuelProductId, authenticatedProviderId()));
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
                 ignored -> null,
                 HttpStatus.NO_CONTENT);
+    }
+
+    /** The providerId claim Identity &amp; Access embeds in the caller's JWT; null for a token without it. */
+    private static Long authenticatedProviderId() {
+        var principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        return principal instanceof OwnedUserDetails owned ? owned.getProviderId() : null;
     }
 
     @Operation(

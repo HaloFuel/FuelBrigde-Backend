@@ -11,7 +11,7 @@ class FuelProductTest {
 
     private static FuelProduct productWith(double stock) {
         return new FuelProduct(new CreateFuelProductCommand("Diésel B5", FuelType.DIESEL, 16.5, "GAL",
-                stock, 20000.0, 202L, true));
+                stock, 20000.0, 202L, true, 202L));
     }
 
     @Test

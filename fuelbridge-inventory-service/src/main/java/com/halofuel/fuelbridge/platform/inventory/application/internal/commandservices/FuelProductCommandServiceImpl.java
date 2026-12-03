@@ -28,6 +28,10 @@ public class FuelProductCommandServiceImpl implements FuelProductCommandService 
 
     @Override
     public Result<FuelProduct, ApplicationError> handle(CreateFuelProductCommand command) {
+        if (command.providerId() == null || !command.providerId().equals(command.authenticatedProviderId())) {
+            return Result.failure(ApplicationError.forbidden("FuelProduct",
+                    "providerId must match the authenticated provider"));
+        }
         var fuelProduct = new FuelProduct(command);
         var saved = fuelProductRepository.save(fuelProduct);
         return Result.success(saved);
@@ -40,6 +44,10 @@ public class FuelProductCommandServiceImpl implements FuelProductCommandService 
             return Result.failure(ApplicationError.notFound("FuelProduct", command.fuelProductId().toString()));
         }
         var fuelProduct = existing.get();
+        if (!fuelProduct.getProviderId().equals(command.authenticatedProviderId())) {
+            return Result.failure(ApplicationError.forbidden("FuelProduct",
+                    "The fuel product does not belong to the authenticated provider"));
+        }
         fuelProduct.updateStock(command.newStock());
         var saved = fuelProductRepository.save(fuelProduct);
         return Result.success(saved);
@@ -52,6 +60,10 @@ public class FuelProductCommandServiceImpl implements FuelProductCommandService 
             return Result.failure(ApplicationError.notFound("FuelProduct", command.fuelProductId().toString()));
         }
         var fuelProduct = existing.get();
+        if (!fuelProduct.getProviderId().equals(command.authenticatedProviderId())) {
+            return Result.failure(ApplicationError.forbidden("FuelProduct",
+                    "The fuel product does not belong to the authenticated provider"));
+        }
         fuelProduct.update(command);
         var saved = fuelProductRepository.save(fuelProduct);
         return Result.success(saved);
@@ -59,8 +71,13 @@ public class FuelProductCommandServiceImpl implements FuelProductCommandService 
 
     @Override
     public Result<Long, ApplicationError> handle(DeleteFuelProductCommand command) {
-        if (!fuelProductRepository.existsById(command.fuelProductId())) {
+        var existing = fuelProductRepository.findById(command.fuelProductId());
+        if (existing.isEmpty()) {
             return Result.failure(ApplicationError.notFound("FuelProduct", command.fuelProductId().toString()));
+        }
+        if (!existing.get().getProviderId().equals(command.authenticatedProviderId())) {
+            return Result.failure(ApplicationError.forbidden("FuelProduct",
+                    "The fuel product does not belong to the authenticated provider"));
         }
         try {
             fuelProductRepository.deleteById(command.fuelProductId());

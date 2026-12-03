@@ -9,7 +9,8 @@ public final class UpdateFuelProductStockCommandFromResourceAssembler {
     }
 
     public static UpdateFuelProductStockCommand toCommandFromResource(Long fuelProductId,
-                                                                      UpdateFuelProductStockResource resource) {
-        return new UpdateFuelProductStockCommand(fuelProductId, resource.newStock());
+                                                                      UpdateFuelProductStockResource resource,
+                                                                      Long authenticatedProviderId) {
+        return new UpdateFuelProductStockCommand(fuelProductId, resource.newStock(), authenticatedProviderId);
     }
 }
