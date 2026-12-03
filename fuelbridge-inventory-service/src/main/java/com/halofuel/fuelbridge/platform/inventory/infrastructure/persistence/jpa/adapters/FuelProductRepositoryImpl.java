@@ -32,6 +32,30 @@ public class FuelProductRepositoryImpl implements FuelProductRepository {
     }
 
     @Override
+    public Optional<FuelProduct> findActiveById(Long id) {
+        return fuelProductPersistenceRepository.findActiveById(id)
+                .map(FuelProductPersistenceAssembler::toDomainFromPersistence);
+    }
+
+    @Override
+    public Optional<FuelProduct> findByIdAndProviderId(Long id, Long providerId) {
+        return fuelProductPersistenceRepository.findByIdAndProviderId(id, providerId)
+                .map(FuelProductPersistenceAssembler::toDomainFromPersistence);
+    }
+
+    @Override
+    public List<FuelProduct> findAllActive() {
+        return fuelProductPersistenceRepository.findAllActive().stream()
+                .map(FuelProductPersistenceAssembler::toDomainFromPersistence).toList();
+    }
+
+    @Override
+    public List<FuelProduct> findActiveByProviderId(Long providerId) {
+        return fuelProductPersistenceRepository.findActiveByProviderId(providerId).stream()
+                .map(FuelProductPersistenceAssembler::toDomainFromPersistence).toList();
+    }
+
+    @Override
     public List<FuelProduct> findByProviderId(Long providerId) {
         return fuelProductPersistenceRepository.findByProviderId(providerId).stream()
                 .map(FuelProductPersistenceAssembler::toDomainFromPersistence)

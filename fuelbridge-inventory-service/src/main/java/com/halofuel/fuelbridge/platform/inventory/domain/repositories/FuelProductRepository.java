@@ -7,6 +7,10 @@ import java.util.Optional;
 
 public interface FuelProductRepository {
     Optional<FuelProduct> findById(Long id);
+    Optional<FuelProduct> findActiveById(Long id);
+    Optional<FuelProduct> findByIdAndProviderId(Long id, Long providerId);
+    List<FuelProduct> findAllActive();
+    List<FuelProduct> findActiveByProviderId(Long providerId);
     List<FuelProduct> findAll();
     List<FuelProduct> findByProviderId(Long providerId);
     FuelProduct save(FuelProduct fuelProduct);

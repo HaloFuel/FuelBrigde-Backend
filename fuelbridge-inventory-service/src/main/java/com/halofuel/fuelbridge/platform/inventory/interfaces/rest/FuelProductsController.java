@@ -21,6 +21,8 @@ import com.halofuel.fuelbridge.platform.inventory.interfaces.rest.resources.Stoc
 import com.halofuel.fuelbridge.platform.inventory.domain.model.queries.GetAllFuelProductsQuery;
 import com.halofuel.fuelbridge.platform.inventory.domain.model.queries.GetFuelProductByIdQuery;
 import com.halofuel.fuelbridge.platform.inventory.domain.model.queries.GetFuelProductsByProviderIdQuery;
+import com.halofuel.fuelbridge.platform.inventory.domain.model.queries.GetProviderInventoryQuery;
+import com.halofuel.fuelbridge.platform.inventory.domain.model.queries.GetProviderInventoryProductByIdQuery;
 import com.halofuel.fuelbridge.platform.inventory.interfaces.rest.resources.CreateFuelProductResource;
 import com.halofuel.fuelbridge.platform.inventory.interfaces.rest.resources.FuelProductResource;
 import com.halofuel.fuelbridge.platform.inventory.interfaces.rest.resources.UpdateFuelProductResource;
@@ -35,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -42,8 +45,10 @@ import java.util.List;
 
 @RestController
 @RequestMapping(value = "/api/v1/fuel-products", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Fuel Products", description = "Inventory management endpoints")
+@Tag(name = "Fuel Products", description = "Active commercial catalog and provider-owned administrative inventory")
 public class FuelProductsController {
+
+    private static final String FULFILLMENT_ONLY = "authentication.name == 'fuelbridge-fulfillment-service'";
 
     private final FuelProductCommandService fuelProductCommandService;
     private final FuelProductQueryService fuelProductQueryService;
@@ -54,9 +59,43 @@ public class FuelProductsController {
         this.fuelProductQueryService = fuelProductQueryService;
     }
 
+    @Operation(summary = "Consultar mi inventario administrativo",
+            description = "Incluye productos activos e inactivos exclusivamente de la empresa del JWT. No acepta providerId del cliente.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Inventario propio; [] si la empresa no tiene productos."),
+            @ApiResponse(responseCode = "401", description = "JWT ausente, invalido o expirado."),
+            @ApiResponse(responseCode = "403", description = "Requiere ROLE_PROVIDER y providerId positivo en el JWT.")
+    })
+    @GetMapping("/mine")
+    @PreAuthorize("hasRole('PROVIDER')")
+    public ResponseEntity<List<FuelProductResource>> getOwnInventory() {
+        var products = fuelProductQueryService.handle(new GetProviderInventoryQuery(authenticatedProviderId()));
+        return ResponseEntity.ok(products.stream()
+                .map(FuelProductResourceFromEntityAssembler::toResourceFromEntity).toList());
+    }
+
+    @Operation(summary = "Consultar un producto de mi inventario",
+            description = "Incluye productos inactivos. Un producto inexistente o de otra empresa devuelve 404.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Producto propio."),
+            @ApiResponse(responseCode = "401", description = "JWT ausente, invalido o expirado."),
+            @ApiResponse(responseCode = "403", description = "Requiere ROLE_PROVIDER y providerId positivo en el JWT."),
+            @ApiResponse(responseCode = "404", description = "Producto inexistente o ajeno; sin cuerpo.")
+    })
+    @GetMapping("/mine/{fuelProductId}")
+    @PreAuthorize("hasRole('PROVIDER')")
+    public ResponseEntity<FuelProductResource> getOwnInventoryProduct(@PathVariable Long fuelProductId) {
+        return fuelProductQueryService.handle(new GetProviderInventoryProductByIdQuery(
+                        fuelProductId, authenticatedProviderId()))
+                .map(product -> ResponseEntity.ok(FuelProductResourceFromEntityAssembler.toResourceFromEntity(product)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     @Operation(
         summary = "Registrar producto de combustible",
-        description = "Crea un producto del proveedor con precio por unidad, stock disponible y capacidad de almacenamiento.",
+        description = "Crea un producto de la empresa proveedora autenticada. providerId es opcional; si se envia debe coincidir con el JWT. El propietario siempre se obtiene del JWT.",
         security = { @SecurityRequirement(name = "bearerAuth") },
         requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true, description = "Datos necesarios para registrar producto de combustible.",
@@ -115,8 +154,8 @@ public class FuelProductsController {
     }
 
     @Operation(
-        summary = "Listar productos de combustible",
-        description = "Devuelve el catálogo de productos de combustible registrados, con sus precios y existencias.",
+        summary = "Listar catalogo comercial activo",
+        description = "Devuelve productos activos de todos los proveedores para compradores autenticados. Para administrar el inventario propio usar GET /api/v1/fuel-products/mine.",
         security = { @SecurityRequirement(name = "bearerAuth") }
     )
     @ApiResponses({
@@ -134,7 +173,7 @@ public class FuelProductsController {
 
     @Operation(
         summary = "Consultar producto de combustible",
-        description = "Devuelve los datos y existencias del producto identificado.",
+        description = "Consulta comercial: devuelve un producto activo de cualquier proveedor. Un producto inactivo devuelve 404; su propietario puede consultarlo en /mine/{fuelProductId}.",
         security = { @SecurityRequirement(name = "bearerAuth") },
         parameters = {
             @Parameter(name = "fuelProductId", in = ParameterIn.PATH, required = true, description = "Identificador del producto de combustible.", example = "303")
@@ -158,7 +197,7 @@ public class FuelProductsController {
 
     @Operation(
         summary = "Listar combustibles de un proveedor",
-        description = "Devuelve los productos pertenecientes al proveedor; una lista vacía indica que no tiene productos registrados.",
+        description = "Consulta comercial: devuelve solo productos activos del proveedor indicado. No es una consulta administrativa; para inventario propio usar /mine.",
         security = { @SecurityRequirement(name = "bearerAuth") },
         parameters = {
             @Parameter(name = "providerId", in = ParameterIn.PATH, required = true, description = "Identificador de la empresa proveedora.", example = "202")
@@ -242,12 +281,16 @@ public class FuelProductsController {
     /** The providerId claim Identity &amp; Access embeds in the caller's JWT; null for a token without it. */
     private static Long authenticatedProviderId() {
         var principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        return principal instanceof OwnedUserDetails owned ? owned.getProviderId() : null;
+        if (principal instanceof OwnedUserDetails owned
+                && owned.getProviderId() != null && owned.getProviderId() > 0) {
+            return owned.getProviderId();
+        }
+        throw new AccessDeniedException("An authenticated provider company is required");
     }
 
     @Operation(
         summary = "Reservar stock para un despacho",
-        description = "Descuenta del stock disponible la cantidad asignada a una entrega. Fulfillment lo invoca al programar el despacho; si el stock no alcanza responde 409 sin modificarlo.",
+        description = "Uso interno exclusivo del JWT de fuelbridge-fulfillment-service. Descuenta stock para una entrega; stock insuficiente devuelve 409. Los usuarios compradores y proveedores reciben 403.",
         security = { @SecurityRequirement(name = "bearerAuth") },
         parameters = {
             @Parameter(name = "fuelProductId", in = ParameterIn.PATH, required = true, description = "Identificador del producto de combustible.", example = "303")
@@ -265,6 +308,7 @@ public class FuelProductsController {
         @ApiResponse(responseCode = "409", description = "Stock disponible insuficiente; el stock no cambia.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "stockInsuficiente", value = "{\"code\":\"FUELPRODUCT_CONFLICT\",\"message\":\"Conflict with FuelProduct\",\"details\":\"Insufficient inventory stock\"}"))),
     })
     @PostMapping("/{fuelProductId}/stock-reservations")
+    @PreAuthorize(FULFILLMENT_ONLY)
     public ResponseEntity<?> reserveStock(@PathVariable Long fuelProductId, @RequestBody StockQuantityResource resource) {
         var quantity = resource == null ? null : resource.quantity();
         var result = fuelProductCommandService.handle(new ReserveFuelStockCommand(fuelProductId, quantity));
@@ -276,7 +320,7 @@ public class FuelProductsController {
 
     @Operation(
         summary = "Liberar stock reservado",
-        description = "Devuelve al stock una cantidad reservada previamente. Fulfillment lo invoca como compensación cuando no pudo registrar la entrega.",
+        description = "Uso interno exclusivo del JWT de fuelbridge-fulfillment-service. Devuelve stock reservado como compensacion. Los usuarios compradores y proveedores reciben 403.",
         security = { @SecurityRequirement(name = "bearerAuth") },
         parameters = {
             @Parameter(name = "fuelProductId", in = ParameterIn.PATH, required = true, description = "Identificador del producto de combustible.", example = "303")
@@ -293,6 +337,7 @@ public class FuelProductsController {
         @ApiResponse(responseCode = "404", description = "No existe el producto indicado.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "productoNoEncontrado", value = "{\"code\":\"FUELPRODUCT_NOT_FOUND\",\"message\":\"FuelProduct not found: 303\",\"details\":null}"))),
     })
     @PostMapping("/{fuelProductId}/stock-releases")
+    @PreAuthorize(FULFILLMENT_ONLY)
     public ResponseEntity<?> releaseStock(@PathVariable Long fuelProductId, @RequestBody StockQuantityResource resource) {
         var quantity = resource == null ? null : resource.quantity();
         var result = fuelProductCommandService.handle(new ReleaseFuelStockCommand(fuelProductId, quantity));

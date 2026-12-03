@@ -98,7 +98,7 @@ class InventoryServiceIntegrationTest {
     @Test
     void reservesAndReleasesStockForFulfillment() {
         var created = create(client(providerJwt(202)), "Diésel B5", 202, 1000);
-        var client = client(tokens.generateToken("fuelbridge-fulfillment"));
+        var client = client(tokens.generateToken("fuelbridge-fulfillment-service"));
 
         var reserved = client.post().uri("/api/v1/fuel-products/{id}/stock-reservations", id(created))
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("quantity", 300))
@@ -142,8 +142,9 @@ class InventoryServiceIntegrationTest {
     void rejectsInvalidQuantitiesNegativeStockAndUnknownProducts() {
         var client = client(providerJwt(202));
         var created = create(client, "Diésel B5", 202, 1000);
+        var fulfillment = client(tokens.generateToken("fuelbridge-fulfillment-service"));
         for (var quantity : new int[] {0, -5}) {
-            var invalid = assertThrows(RestClientResponseException.class, () -> client.post()
+            var invalid = assertThrows(RestClientResponseException.class, () -> fulfillment.post()
                     .uri("/api/v1/fuel-products/{id}/stock-reservations", id(created))
                     .contentType(MediaType.APPLICATION_JSON).body(Map.of("quantity", quantity))
                     .retrieve().toBodilessEntity());
@@ -154,7 +155,7 @@ class InventoryServiceIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("newStock", -100))
                 .retrieve().toBodilessEntity());
         assertEquals(HttpStatus.BAD_REQUEST, negativeStock.getStatusCode());
-        var unknown = assertThrows(RestClientResponseException.class, () -> client.post()
+        var unknown = assertThrows(RestClientResponseException.class, () -> fulfillment.post()
                 .uri("/api/v1/fuel-products/999999/stock-reservations")
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("quantity", 100))
                 .retrieve().toBodilessEntity());

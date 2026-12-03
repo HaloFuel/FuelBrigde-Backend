@@ -28,11 +28,14 @@ public class FuelProductCommandServiceImpl implements FuelProductCommandService 
 
     @Override
     public Result<FuelProduct, ApplicationError> handle(CreateFuelProductCommand command) {
-        if (command.providerId() == null || !command.providerId().equals(command.authenticatedProviderId())) {
+        if (command.authenticatedProviderId() == null || command.authenticatedProviderId() <= 0
+                || (command.providerId() != null && !command.providerId().equals(command.authenticatedProviderId()))) {
             return Result.failure(ApplicationError.forbidden("FuelProduct",
                     "providerId must match the authenticated provider"));
         }
         var fuelProduct = new FuelProduct(command);
+        // Ownership always comes from IAM's signed identity. providerId in the body is optional compatibility data.
+        fuelProduct.setProviderId(command.authenticatedProviderId());
         var saved = fuelProductRepository.save(fuelProduct);
         return Result.success(saved);
     }

@@ -59,7 +59,7 @@ public class FuelStockReservationSteps {
     private MvcResult send(String operation, int quantity) throws Exception {
         return mockMvc.perform(
                 post("/api/v1/fuel-products/" + product.getId() + operation)
-                        .with(user("fuelbridge-fulfillment"))
+                        .with(user("fuelbridge-fulfillment-service"))
                         .contentType(APPLICATION_JSON)
                         .content("{\"quantity\": " + quantity + "}")
         ).andReturn();
