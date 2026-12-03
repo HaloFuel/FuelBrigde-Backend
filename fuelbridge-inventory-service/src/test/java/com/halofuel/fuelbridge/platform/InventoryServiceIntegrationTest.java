@@ -97,8 +97,8 @@ class InventoryServiceIntegrationTest {
 
     @Test
     void reservesAndReleasesStockForFulfillment() {
+        var created = create(client(providerJwt(202)), "Diésel B5", 202, 1000);
         var client = client(tokens.generateToken("fuelbridge-fulfillment"));
-        var created = create(client, "Diésel B5", 202, 1000);
 
         var reserved = client.post().uri("/api/v1/fuel-products/{id}/stock-reservations", id(created))
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("quantity", 300))
@@ -123,8 +123,7 @@ class InventoryServiceIntegrationTest {
      */
     @Test
     void rejectsStaleConcurrentReservationsWithoutLosingStock() {
-        var client = client(tokens.generateToken("fuelbridge-fulfillment"));
-        var created = create(client, "Diésel B5", 202, 100);
+        var created = create(client(providerJwt(202)), "Diésel B5", 202, 100);
         var productId = id(created);
 
         var first = domainRepository.findById(productId).orElseThrow();
