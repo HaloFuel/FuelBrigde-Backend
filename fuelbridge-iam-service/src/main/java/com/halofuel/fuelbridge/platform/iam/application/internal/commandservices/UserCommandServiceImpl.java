@@ -52,7 +52,9 @@ public class UserCommandServiceImpl implements UserCommandService {
             return Result.failure(UserCommandService.invalidCredentials());
         }
         // Issue a token only after credential verification succeeds.
-        var token = tokenService.generateToken(user.get().getUsername());
+        var roleNames = user.get().getRoles().stream().map(Role::getStringName).toList();
+        var token = tokenService.generateToken(user.get().getUsername(), roleNames,
+                user.get().getCompanyId(), user.get().getProviderId());
         return Result.success(ImmutablePair.of(user.get(), token));
     }
 

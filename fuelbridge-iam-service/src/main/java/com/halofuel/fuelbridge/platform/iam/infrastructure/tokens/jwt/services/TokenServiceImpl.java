@@ -14,6 +14,7 @@ import org.springframework.util.StringUtils;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
 import java.util.function.Function;
 
 /**
@@ -48,18 +49,31 @@ public class TokenServiceImpl implements BearerTokenService {
 
     @Override
     public String generateToken(String username) {
-        return buildToken(username);
+        return buildToken(username, null, null, null);
     }
 
-    private String buildToken(String username) {
+    @Override
+    public String generateToken(String username, List<String> roles, Long companyId, Long providerId) {
+        return buildToken(username, roles, companyId, providerId);
+    }
+
+    private String buildToken(String username, List<String> roles, Long companyId, Long providerId) {
         var issuedAt = new Date();
         var expiration = new Date(issuedAt.getTime() + (long) expirationDays * 24 * 60 * 60 * 1000);
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(username)
                 .issuedAt(issuedAt)
-                .expiration(expiration)
-                .signWith(getSigningKey())
-                .compact();
+                .expiration(expiration);
+        if (roles != null) {
+            builder.claim("roles", roles);
+        }
+        if (companyId != null) {
+            builder.claim("companyId", companyId);
+        }
+        if (providerId != null) {
+            builder.claim("providerId", providerId);
+        }
+        return builder.signWith(getSigningKey()).compact();
     }
 
     @Override
