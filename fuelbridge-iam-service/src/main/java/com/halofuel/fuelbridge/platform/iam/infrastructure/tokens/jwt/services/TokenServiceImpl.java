@@ -44,7 +44,7 @@ public class TokenServiceImpl implements BearerTokenService {
 
     @Override
     public String generateToken(Authentication authentication) {
-        return buildToken(authentication.getName());
+        return buildToken(authentication.getName(), null, null, null);
     }
 
     @Override
