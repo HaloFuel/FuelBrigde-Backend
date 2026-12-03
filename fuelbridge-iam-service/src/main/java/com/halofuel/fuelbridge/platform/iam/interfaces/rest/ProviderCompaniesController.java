@@ -89,14 +89,14 @@ public class ProviderCompaniesController {
                 HttpStatus.CREATED);
     }
 
+    @io.swagger.v3.oas.annotations.security.SecurityRequirements
     @Operation(
             summary = "Listar empresas proveedoras",
-            description = "Devuelve los proveedores registrados con los combustibles que ofrecen y sus datos empresariales.",
-            security = { @SecurityRequirement(name = "bearerAuth") }
+            description = "Devuelve los proveedores registrados con los combustibles que ofrecen y sus datos empresariales. Público: el registro de usuarios lo usa para ofrecer unirse a un proveedor existente antes de tener token.",
+            security = {}
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Operación completada correctamente.", content = @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = ProviderCompanyResource.class)), examples = @ExampleObject(name = "respuesta", value = "[{\"id\":202,\"name\":\"Combustibles Andina SAC\",\"ruc\":\"20601234567\",\"rating\":4.7,\"address\":\"Av. Nestor Gambetta 5800, Callao\",\"phone\":\"+51976543210\",\"fuelTypesOffered\":[\"DIESEL\",\"GASOLINE_95\"],\"description\":\"Suministro de combustibles para obras y flotas en Lima y Callao.\"}]"))),
-            @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado.", content = @Content),
             @ApiResponse(responseCode = "403", description = "Origen CORS rechazado.", content = @Content(mediaType = "*/*", schema = @Schema(type = "string"), examples = @ExampleObject(name = "corsRechazado", value = "Invalid CORS request"))),
             @ApiResponse(responseCode = "500", description = "Error interno.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: listar empresas proveedoras\",\"details\":\"Ocurrió un error al procesar los datos de empresa proveedora en FuelBridge.\"}")))
     })
@@ -107,10 +107,11 @@ public class ProviderCompaniesController {
         return new ResponseEntity<>(resources, HttpStatus.OK);
     }
 
+    @io.swagger.v3.oas.annotations.security.SecurityRequirements
     @Operation(
             summary = "Consultar empresa proveedora",
-            description = "Devuelve el proveedor identificado.",
-            security = { @SecurityRequirement(name = "bearerAuth") },
+            description = "Devuelve el proveedor identificado. Público, igual que el listado.",
+            security = {},
             parameters = {
                     @Parameter(name = "providerId", in = ParameterIn.PATH, required = true, description = "Identificador de la empresa proveedora.", example = "202")
             }
@@ -118,7 +119,6 @@ public class ProviderCompaniesController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Operación completada correctamente.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProviderCompanyResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"id\":202,\"name\":\"Combustibles Andina SAC\",\"ruc\":\"20601234567\",\"rating\":4.7,\"address\":\"Av. Nestor Gambetta 5800, Callao\",\"phone\":\"+51976543210\",\"fuelTypesOffered\":[\"DIESEL\",\"GASOLINE_95\"],\"description\":\"Suministro de combustibles para obras y flotas en Lima y Callao.\"}"))),
             @ApiResponse(responseCode = "400", description = "Solicitud inválida.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"VALIDATION_ERROR\",\"message\":\"Solicitud inválida para consultar empresa proveedora\",\"details\":\"El parámetro providerId=abc no es un identificador numérico válido de empresa proveedora.\"}"))),
-            @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado.", content = @Content),
             @ApiResponse(responseCode = "403", description = "Origen CORS rechazado.", content = @Content(mediaType = "*/*", schema = @Schema(type = "string"), examples = @ExampleObject(name = "corsRechazado", value = "Invalid CORS request"))),
             @ApiResponse(responseCode = "404", description = "Recurso no encontrado.", content = @Content),
             @ApiResponse(responseCode = "500", description = "Error interno.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: consultar empresa proveedora\",\"details\":\"Ocurrió un error al procesar los datos de empresa proveedora en FuelBridge.\"}")))

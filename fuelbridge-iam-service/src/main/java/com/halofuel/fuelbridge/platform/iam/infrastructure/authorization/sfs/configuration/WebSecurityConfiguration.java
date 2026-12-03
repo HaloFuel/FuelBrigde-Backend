@@ -90,6 +90,14 @@ public class WebSecurityConfiguration {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/buyer-companies",
                                 "/api/v1/provider-companies").permitAll()
+                        // Sign-up lets a new user join an existing company, so its directory (name and id,
+                        // no order history) must be readable before the user has a token. The "/details"
+                        // suffix is a different path segment and stays under anyRequest().authenticated().
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/buyer-companies",
+                                "/api/v1/buyer-companies/*",
+                                "/api/v1/provider-companies",
+                                "/api/v1/provider-companies/*").permitAll()
                         .requestMatchers(
                                 "/api/v1/authentication/**",
                                 "/api-docs/**",
