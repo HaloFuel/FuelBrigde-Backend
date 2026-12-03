@@ -47,6 +47,7 @@ public final class ErrorResponseAssembler {
             case "VALIDATION_ERROR" -> "error.validation.message";
             case "BUSINESS_RULE_VIOLATION" -> "error.business-rule.message";
             case "UNEXPECTED_ERROR" -> "error.unexpected.message";
+            case "FORBIDDEN" -> "error.forbidden.message";
             case String s when s.endsWith("_NOT_FOUND") -> "error.not-found.message";
             case String s when s.endsWith("_CONFLICT") -> "error.conflict.message";
             default -> "error.generic.message";
@@ -95,6 +96,7 @@ public final class ErrorResponseAssembler {
             case String s when s.endsWith("_NOT_FOUND") -> HttpStatus.NOT_FOUND;
             case "BUSINESS_RULE_VIOLATION" -> HttpStatusCode.valueOf(422);
             case String s when s.endsWith("_CONFLICT") -> HttpStatus.CONFLICT;
+            case "FORBIDDEN" -> HttpStatus.FORBIDDEN;
             case "UNEXPECTED_ERROR" -> HttpStatus.INTERNAL_SERVER_ERROR;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
