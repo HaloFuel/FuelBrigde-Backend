@@ -63,7 +63,9 @@ public class FuelBridgeAnalyticsDataSource implements AnalyticsDataSource {
         try {
             var rows = client.get().uri(path).header(HttpHeaders.AUTHORIZATION, authorization)
                     .retrieve().body(type);
-            if (rows == null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Empty analytics source response");
+            // A new company/provider with no records yet is a valid empty result, not a
+            // failed upstream call: an empty or absent body means zero rows, not BAD_GATEWAY.
+            if (rows == null) return List.of();
             return Arrays.asList(rows);
         } catch (RestClientException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Analytics source unavailable", ex);
