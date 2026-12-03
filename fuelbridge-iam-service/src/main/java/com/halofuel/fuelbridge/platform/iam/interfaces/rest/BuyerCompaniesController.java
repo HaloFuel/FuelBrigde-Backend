@@ -89,14 +89,14 @@ public class BuyerCompaniesController {
                 HttpStatus.CREATED);
     }
 
+    @io.swagger.v3.oas.annotations.security.SecurityRequirements
     @Operation(
             summary = "Listar empresas compradoras",
-            description = "Devuelve las empresas compradoras registradas y sus datos de contacto.",
-            security = { @SecurityRequirement(name = "bearerAuth") }
+            description = "Devuelve las empresas compradoras registradas y sus datos de contacto. Público: el registro de usuarios lo usa para ofrecer unirse a una empresa existente antes de tener token.",
+            security = {}
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Operación completada correctamente.", content = @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = BuyerCompanyResource.class)), examples = @ExampleObject(name = "respuesta", value = "[{\"id\":101,\"name\":\"Constructora Costa Sur SAC\",\"ruc\":\"20609876543\",\"sector\":\"CONSTRUCTION\",\"address\":\"Av. Separadora Industrial 2450, Lima\",\"contactEmail\":\"compras@costasur.example\",\"phone\":\"+51987654321\"}]"))),
-            @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado.", content = @Content),
             @ApiResponse(responseCode = "403", description = "Origen CORS rechazado.", content = @Content(mediaType = "*/*", schema = @Schema(type = "string"), examples = @ExampleObject(name = "corsRechazado", value = "Invalid CORS request"))),
             @ApiResponse(responseCode = "500", description = "Error interno.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: listar empresas compradoras\",\"details\":\"Ocurrió un error al procesar los datos de empresa compradora en FuelBridge.\"}")))
     })
@@ -107,17 +107,17 @@ public class BuyerCompaniesController {
         return new ResponseEntity<>(resources, HttpStatus.OK);
     }
 
+    @io.swagger.v3.oas.annotations.security.SecurityRequirements
     @Operation(
             summary = "Consultar empresa compradora",
-            description = "Devuelve la empresa compradora identificada.",
-            security = { @SecurityRequirement(name = "bearerAuth") },
+            description = "Devuelve la empresa compradora identificada. Público, igual que el listado.",
+            security = {},
             parameters = {
                     @Parameter(name = "companyId", in = ParameterIn.PATH, required = true, description = "Identificador de la empresa compradora.", example = "101")
             }
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Operación completada correctamente.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = BuyerCompanyResource.class), examples = @ExampleObject(name = "respuesta", value = "{\"id\":101,\"name\":\"Constructora Costa Sur SAC\",\"ruc\":\"20609876543\",\"sector\":\"CONSTRUCTION\",\"address\":\"Av. Separadora Industrial 2450, Lima\",\"contactEmail\":\"compras@costasur.example\",\"phone\":\"+51987654321\"}"))),
-            @ApiResponse(responseCode = "401", description = "JWT ausente, inválido o expirado.", content = @Content),
             @ApiResponse(responseCode = "404", description = "Recurso no encontrado.", content = @Content),
             @ApiResponse(responseCode = "500", description = "Error interno.", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "error", value = "{\"code\":\"UNEXPECTED_ERROR\",\"message\":\"No se pudo completar la operación: consultar empresa compradora\",\"details\":\"Ocurrió un error al procesar los datos de empresa compradora en FuelBridge.\"}")))
     })
