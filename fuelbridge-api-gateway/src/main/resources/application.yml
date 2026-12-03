@@ -50,6 +50,7 @@ spring:
                 - Path=/docs/iam
               filters:
                 - SetPath=/api-docs
+                - SwaggerServer
 
             - id: ordering-docs
               uri: ${ORDERING_SERVICE_URL}
@@ -57,6 +58,7 @@ spring:
                 - Path=/docs/ordering
               filters:
                 - SetPath=/api-docs
+                - SwaggerServer
 
             - id: inventory-docs
               uri: ${INVENTORY_SERVICE_URL}
@@ -64,6 +66,7 @@ spring:
                 - Path=/docs/inventory
               filters:
                 - SetPath=/api-docs
+                - SwaggerServer
 
             - id: catalog-docs
               uri: ${CATALOG_SERVICE_URL}
@@ -71,6 +74,7 @@ spring:
                 - Path=/docs/catalog
               filters:
                 - SetPath=/v3/api-docs
+                - SwaggerServer
 
             - id: notification-docs
               uri: ${NOTIFICATION_SERVICE_URL}
@@ -78,6 +82,7 @@ spring:
                 - Path=/docs/notification
               filters:
                 - SetPath=/v3/api-docs
+                - SwaggerServer
 
             - id: reporting-docs
               uri: ${REPORTING_SERVICE_URL}
@@ -85,6 +90,7 @@ spring:
                 - Path=/docs/reporting
               filters:
                 - SetPath=/v3/api-docs
+                - SwaggerServer
 
             - id: equipment-docs
               uri: ${EQUIPMENT_SERVICE_URL}
@@ -92,6 +98,7 @@ spring:
                 - Path=/docs/equipment
               filters:
                 - SetPath=/api-docs
+                - SwaggerServer
 
             - id: payment-docs
               uri: ${PAYMENT_SERVICE_URL}
@@ -99,6 +106,7 @@ spring:
                 - Path=/docs/payment
               filters:
                 - SetPath=/api-docs
+                - SwaggerServer
 
             - id: fulfillment-docs
               uri: ${FULFILLMENT_SERVICE_URL}
@@ -106,6 +114,7 @@ spring:
                 - Path=/docs/fulfillment
               filters:
                 - SetPath=/api-docs
+                - SwaggerServer
 
 springdoc:
   swagger-ui:
