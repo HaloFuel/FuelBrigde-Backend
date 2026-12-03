@@ -14,6 +14,7 @@ import org.springframework.util.StringUtils;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
 import java.util.function.Function;
 
 @Service
@@ -73,6 +74,28 @@ public class TokenServiceImpl implements BearerTokenService {
             log.error("JWT claims empty: {}", e.getMessage());
         }
         return false;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<String> getRolesFromToken(String token) {
+        var roles = extractClaim(token, claims -> claims.get("roles", List.class));
+        return roles == null ? List.of() : roles;
+    }
+
+    @Override
+    public Long getCompanyIdFromToken(String token) {
+        return extractClaim(token, claims -> asLong(claims.get("companyId")));
+    }
+
+    @Override
+    public Long getProviderIdFromToken(String token) {
+        return extractClaim(token, claims -> asLong(claims.get("providerId")));
+    }
+
+    // The JSON number is parsed back as Integer when it fits, so a plain Long cast would fail.
+    private static Long asLong(Object claim) {
+        return claim instanceof Number number ? number.longValue() : null;
     }
 
     @Override

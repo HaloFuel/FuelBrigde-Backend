@@ -10,5 +10,6 @@ public record CreateFuelProductCommand(
         Double availableStock,
         Double capacity,
         Long providerId,
-        Boolean active) {
+        Boolean active,
+        Long authenticatedProviderId) {
 }

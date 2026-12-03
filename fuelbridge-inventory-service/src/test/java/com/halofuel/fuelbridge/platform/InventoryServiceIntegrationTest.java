@@ -41,6 +41,16 @@ class InventoryServiceIntegrationTest {
         return builder.build();
     }
 
+    /** A user JWT with the role and providerId claims Identity & Access would embed for a provider account. */
+    private static String providerJwt(long providerId) {
+        return Jwts.builder().subject("provider")
+                .claim("roles", java.util.List.of("ROLE_PROVIDER"))
+                .claim("providerId", providerId)
+                .expiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+    }
+
     private static Map<String, Object> product(String name, long providerId, double stock) {
         var body = new LinkedHashMap<String, Object>();
         body.put("name", name);
@@ -67,10 +77,10 @@ class InventoryServiceIntegrationTest {
 
     @Test
     void createsUpdatesFiltersAndDeletesProductsWithSignedJwt() {
-        var client = client(tokens.generateToken("provider"));
+        var client = client(providerJwt(202));
         var diesel = create(client, "Diésel B5", 202, 1000);
         create(client, "Gasohol 95", 202, 500);
-        create(client, "GLP", 303, 800);
+        create(client(providerJwt(303)), "GLP", 303, 800);
 
         assertEquals(2, client.get().uri("/api/v1/fuel-products/provider/202").retrieve().body(Map[].class).length);
         assertEquals(3, client.get().uri("/api/v1/fuel-products").retrieve().body(Map[].class).length);
@@ -131,7 +141,7 @@ class InventoryServiceIntegrationTest {
 
     @Test
     void rejectsInvalidQuantitiesNegativeStockAndUnknownProducts() {
-        var client = client(tokens.generateToken("provider"));
+        var client = client(providerJwt(202));
         var created = create(client, "Diésel B5", 202, 1000);
         for (var quantity : new int[] {0, -5}) {
             var invalid = assertThrows(RestClientResponseException.class, () -> client.post()

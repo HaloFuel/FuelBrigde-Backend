@@ -6,6 +6,7 @@ import org.jspecify.annotations.NullMarked;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -99,6 +100,18 @@ public class GlobalExceptionHandler {
     }
 
 
+
+    // El rol requerido no coincide con el del token (@PreAuthorize) -> HTTP 403.
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<?> handleAccessDenied(AccessDeniedException ex) {
+        var applicationError = ApplicationError.forbidden(
+                "FuelProduct",
+                "The caller's role does not allow this operation"
+        );
+
+        return ErrorResponseAssembler
+                .toErrorResponseFromApplicationError(applicationError);
+    }
 
     // Retorna HTTP 409 cuando una transaccion intenta
     // modificar un producto con una version desactualizada.
