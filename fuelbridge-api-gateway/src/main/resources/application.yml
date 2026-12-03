@@ -42,5 +42,94 @@ spring:
               uri: ${IAM_SERVICE_URL}
               predicates:
                 - Path=/api/v1/authentication,/api/v1/authentication/**,/api/v1/users,/api/v1/users/**,/api/v1/buyer-companies,/api/v1/buyer-companies/**,/api/v1/provider-companies,/api/v1/provider-companies/**
+
+            # Swagger documentation routes
+            - id: iam-docs
+              uri: ${IAM_SERVICE_URL}
+              predicates:
+                - Path=/docs/iam
+              filters:
+                - SetPath=/api-docs
+
+            - id: ordering-docs
+              uri: ${ORDERING_SERVICE_URL}
+              predicates:
+                - Path=/docs/ordering
+              filters:
+                - SetPath=/api-docs
+
+            - id: inventory-docs
+              uri: ${INVENTORY_SERVICE_URL}
+              predicates:
+                - Path=/docs/inventory
+              filters:
+                - SetPath=/api-docs
+
+            - id: catalog-docs
+              uri: ${CATALOG_SERVICE_URL}
+              predicates:
+                - Path=/docs/catalog
+              filters:
+                - SetPath=/v3/api-docs
+
+            - id: notification-docs
+              uri: ${NOTIFICATION_SERVICE_URL}
+              predicates:
+                - Path=/docs/notification
+              filters:
+                - SetPath=/v3/api-docs
+
+            - id: reporting-docs
+              uri: ${REPORTING_SERVICE_URL}
+              predicates:
+                - Path=/docs/reporting
+              filters:
+                - SetPath=/v3/api-docs
+
+            - id: equipment-docs
+              uri: ${EQUIPMENT_SERVICE_URL}
+              predicates:
+                - Path=/docs/equipment
+              filters:
+                - SetPath=/api-docs
+
+            - id: payment-docs
+              uri: ${PAYMENT_SERVICE_URL}
+              predicates:
+                - Path=/docs/payment
+              filters:
+                - SetPath=/api-docs
+
+            - id: fulfillment-docs
+              uri: ${FULFILLMENT_SERVICE_URL}
+              predicates:
+                - Path=/docs/fulfillment
+              filters:
+                - SetPath=/api-docs
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    urls:
+      - name: IAM
+        url: /docs/iam
+      - name: Ordering
+        url: /docs/ordering
+      - name: Inventory
+        url: /docs/inventory
+      - name: Catalog
+        url: /docs/catalog
+      - name: Notification
+        url: /docs/notification
+      - name: Reporting
+        url: /docs/reporting
+      - name: Equipment
+        url: /docs/equipment
+      - name: Payment
+        url: /docs/payment
+      - name: Fulfillment
+        url: /docs/fulfillment
+
 server:
   port: ${PORT:8080}
